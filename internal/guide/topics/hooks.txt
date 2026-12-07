@@ -1,0 +1,73 @@
+# Hooks
+
+A harness calls ax when something happens in a session: that call is a hook.
+ax hook on installs the hooks; ax help hosts says which harnesses can be
+hooked and where each format was verified. Nothing a hook does acts on the
+computer until you switch it on: awake.auto is off, notify.channel is off and
+suggest.show is plan.
+
+  ax hook                     which events are installed and available
+  ax hook on [HOST ...]       install; with no host, every detected harness
+                              that has a hook mechanism
+  ax hook off [HOST ...]      remove ax's hooks, restoring the files exactly
+  ax hook run EVENT           what the harness calls; not for people
+
+--events LIST chooses the events for ax hook on; the default is hook.events,
+limited to what the harness reports. --dry-run shows what on or off would
+change. The receipt records hook commands and where ax inserted them. Hooks keep
+each session's presence (working, waiting or idle) for the agents screen
+of ax dash.
+
+# What each event does
+
+session-start   Record the session as idle. With awake.auto = session, hold
+                the computer awake for the session.
+prompt          Remember when the prompt was sent. With awake.auto = working,
+                hold the computer awake until the agent stops. With
+                suggest.show = all, send a suggestion notification when
+                another model or effort would fit the prompt better.
+stop            Release the working hold. Send agent-finished with how long
+                the turn took (notify.after hides short turns) and the first
+                line of the agent's last message.
+input-needed    Send a critical input-needed notification with the harness's
+                message.
+session-end     Release both holds and forget the prompt time.
+tool            Mark a waiting session as working again.
+subagent-stop   Count the finished subagent and mark a waiting session as
+                working again.
+compact         Refresh the session's last-seen time, keeping its current
+                activity state and subagent count.
+
+A session hold expires after 12 hours and a working hold after 2 hours unless
+a later event renews it, so a session that never reports its end cannot hold
+the computer for ever.
+
+# Guarantees
+
+- ax hook run always exits 0 and prints nothing on a failure: bad input, an
+  unknown event, unreadable settings, a panic.
+- The handler has 35 ms of the 50 ms a hook may take in all. Actions run at
+  the same time and are abandoned at the deadline. Desktop notifications are
+  started detached and not waited for.
+- Hooks do not probe harnesses or refresh model data. Prompt suggestions
+  use the built-in model catalog.
+- Input is the harness's JSON on standard input, read up to 1 MiB.
+- A hook writes into the model's context only when hook.context is brief and
+  the harness reads hook output as context, which only Claude Code does. The
+  one text written is the model or effort suggestion on a prompt.
+- State is one small file per session in the hook directory shown by ax
+  paths. ax uninstall removes it.
+
+# Input fields
+
+For each field the first key present wins:
+
+session    session_id, conversation_id, sessionId, sessionID, thread_id
+prompt     prompt, user_prompt, text
+message    message, last_assistant_message, reason
+model      model, model_id
+tool       tool_name, toolName, tool
+directory  cwd, directory
+
+The test payloads for Claude Code, Codex and Cursor are written from each
+harness's documented format; none was captured from a live harness.

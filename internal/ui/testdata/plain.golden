@@ -1,0 +1,11 @@
+Settings
+ok    hooks installed
+warn  model data is old
+fail  check failed
+mode     auto
+unicode  on
+Role      Model          Note
+builder   gpt-6.2-sol    a very long note that will not fit in a narrow terminal window at all
+reviewer  claude-opus-5  short
+a -> b - c
+done

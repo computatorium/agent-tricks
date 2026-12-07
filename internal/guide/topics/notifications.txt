@@ -1,0 +1,84 @@
+# Notifications
+
+ax notify tells you that something finished or needs you: on the desktop
+(outside the harness) and in the terminal (inside it). Nothing is sent while
+notify.channel is off, which is the default.
+
+  ax notify                  channel, events, terminal method, desktop route
+  ax notify on [in|out|both] set notify.channel in your user settings
+                             (default both)
+  ax notify off              set notify.channel to off
+  ax notify test             send one now; with the channel off it uses both,
+                             because asking for a test is asking to see one
+  ax notify send [--event E] [--title T] [--urgency U] [--took D] -- TEXT
+                             send one, subject to the settings
+
+--channel picks the channel for one notification but never overrides
+notify.channel = off.
+
+A notification is delivered only when the channel is not off, its event is in
+notify.events, and the work it reports ran for at least notify.after (checked
+only when the sender knows the duration). The settings are notify.channel,
+notify.events, notify.persist, notify.sound, notify.terminal and notify.after;
+ax help settings lists their values and defaults.
+
+# Events and what raises them
+
+agent-finished, input-needed   the stop and input-needed hooks
+suggestion                     the prompt hook, when suggest.show is all
+run-finished, review-finished  ax run, when it completes
+check-failed, error            ax run, when a check fails or the run stops
+awake-changed                  ax awake on and off
+budget                         ax usage and ax dash, when spend crosses a
+                               usage.budget threshold
+data-stale                     any command that finds the model data older
+                               than models.stale_after
+command-finished               only ax notify send, for your own commands:
+                               make; ax notify send -- "build done"
+
+# On the desktop
+
+macOS    osascript with "display notification". The text is passed as script
+         arguments, never inside the script. Whether it stays on screen is
+         your choice of Banners or Alerts for the sending app in System
+         Settings; ax cannot change it, and ax notify says so.
+Linux    notify-send on Wayland and X11. If it is missing or fails, gdbus
+         calls org.freedesktop.Notifications.Notify. Persistent requests send
+         expire_timeout 0 ("never expire" in the specification); some servers
+         ignore it.
+Windows  A PowerShell toast. The text travels as base64 JSON and is never
+         parsed as script. Persistent notifications use scenario="reminder",
+         which stays on screen until dismissed, with a Dismiss button. Focus
+         assist can still hold toasts back.
+WSL      The Windows toast through powershell.exe.
+
+notify.persist decides which notifications are persistent: always, only
+critical ones (urgent), or never. An input-needed notification from a hook is
+critical.
+
+# In the terminal
+
+A harness captures a hook's output, so ax writes the notification to the
+controlling terminal itself (/dev/tty, or CONOUT$ on Windows). If no terminal
+can be opened, a hook stays quiet and ax notify test reports the error.
+
+notify.terminal = auto chooses by environment: kitty uses OSC 99, iTerm2 OSC
+9, WezTerm, Ghostty and foot OSC 777, and anything else rings the bell. Inside
+tmux or screen the sequence is wrapped for passthrough; tmux also needs
+allow-passthrough on. Titles and bodies lose control characters and ";" and
+are cut to 200 and 1000 characters.
+
+No harness's own notification interface could be verified, so ax uses none.
+
+# What was checked
+
+- Sources, checked 2026-11-18: Microsoft Learn, "App notification content
+  schema" (toast scenarios; updated 2026-04-21); the freedesktop Desktop
+  Notifications specification (expire_timeout).
+- Run on macOS only: ax notify test --channel out reported success; whether a
+  banner appears depends on your notification settings.
+- Linux, Windows and WSL commands are tested through a stand-in command
+  runner and were not run on those systems. Not verified: the sound-name and
+  urgency hints, activationType="system" for the Dismiss button, the toast
+  script on a real Windows machine, WSL interop, and the Ghostty and foot
+  mapping (set notify.terminal yourself if yours differs).

@@ -1,0 +1,90 @@
+# Keep-awake
+
+ax awake stops the computer sleeping while agents work. Nothing starts by
+itself: awake.auto is off until you change it.
+
+  ax awake on [--for 90m] [--while PID] [--inhibit idle,display]
+              [--power any|ac] [--elevate]
+  ax awake      status: what is held and why
+  ax awake off  release everything and undo elevated steps
+
+# How it holds
+
+ax awake on records an owner, then starts one detached holder process that
+runs the operating system's inhibitor and checks every 5 seconds. The hold
+lasts while at least one owner remains. Owners are:
+
+manual        from ax awake on; ends with ax awake off, when --for passes, or
+              when the process named by --while exits
+session:...   from a session-start hook (awake.auto = session); expires after
+              12 hours unless a later session start renews it
+working:...   from a prompt hook (awake.auto = working); released when the
+              agent stops, and expires after 2 hours
+run:ID        from ax run, when awake.auto is not off; ends with the run or
+              with the process running it
+
+The inhibitor is always released on exit, crash and timeout:
+
+- macOS: caffeinate ... -w HOLDER_PID exits when the holder does.
+- Linux: the inhibitor wraps a short sh loop that ends within 2 seconds of the
+  holder disappearing.
+- Windows: the holder sets its own thread's execution state, which Windows
+  clears when the process ends.
+
+awake.timeout (default 12h) releases everything after that long. awake.linger
+keeps the hold that long after the last owner leaves. awake.battery_floor
+pauses the hold below that charge on battery, and awake.power = ac pauses it
+whenever the computer is on battery.
+
+# What can be held on each platform
+
+idle     macOS: caffeinate -i
+         Linux: systemd-inhibit --what=idle, plus gnome-session-inhibit
+         --inhibit idle when installed (GNOME idles through its own session
+         manager, not logind)
+         Windows: SetThreadExecutionState(ES_SYSTEM_REQUIRED)
+display  macOS: caffeinate -d
+         Linux: the same inhibitors as idle
+         Windows: ES_DISPLAY_REQUIRED
+disk     macOS: caffeinate -m
+         Linux, Windows: not available
+sleep    macOS: caffeinate -s; it has no effect on battery, and status stops
+         listing it there
+         Linux: systemd-inhibit --what=sleep, else gnome-session-inhibit
+         --inhibit suspend
+         Windows: not available; Windows cannot block a sleep you ask for
+lid      macOS: unavailable because a lid override can outlive the holder
+         Linux: systemd-inhibit --what=handle-lid-switch
+         Windows: the powercfg lid action set to "do nothing"; needs --elevate
+
+A target the platform cannot provide is listed under "unsupported" in ax awake
+status with the reason and what to do; it is never skipped silently. On any
+other operating system ax awake on fails and names these three.
+
+# Elevated steps
+
+On Windows, ax awake on --elevate allows changing the lid action. The
+original settings are recorded before the change. ax awake off and ax
+uninstall restore them. If restoration fails, ax awake status lists the
+pending commands and ax awake off retries. On macOS, ax awake off can also
+restore pending settings saved by earlier versions.
+
+State is in the awake directory shown by ax paths: owners, settings, the
+holder's process ID and pending undo commands. It is deleted when the hold
+ends.
+
+# What was checked
+
+- Run on macOS on 2026-11-18: ax awake on --for 1m started caffeinate -i -w
+  HOLDER_PID, pmset -g assertions listed PreventUserIdleSystemSleep for it,
+  and ax awake off removed the holder, the inhibitor and the state.
+- Linux and Windows: the commands and the whole lifecycle are tested through a
+  stand-in command runner, and were not run on a Linux or Windows machine. Not
+  verified: that every desktop honours a logind idle inhibitor for screen
+  blanking; that powercfg /query output ends with the AC and DC values in
+  every Windows language (ax takes the last two hexadecimal numbers); and the
+  GNOME session inhibitor against GNOME's own documentation.
+- Sources, recalled on 2026-11-18 rather than fetched: the caffeinate(8)
+  manual page (flags -d -i -m -s -w); the systemd inhibitor locks
+  documentation (what= values idle, sleep, handle-lid-switch); Microsoft's
+  SetThreadExecutionState flags.

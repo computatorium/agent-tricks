@@ -1,0 +1,31 @@
+# Project goals
+
+Keep one outcome and its acceptance checks per project.
+
+  ax goal set --check "go test ./..." -- "Validate saved plans on resume"
+  ax goal evidence -- "Old plans reproduce the issue in the test fixture"
+  ax goal evidence --check "go test ./..." -- "Passed on the candidate"
+  ax goal handoff
+  ax plan --goal
+
+Repeat --check to specify multiple commands. Use a JSON argv array for a
+command with a literal argument containing spaces. On goal evidence, use the
+same --check value shown in goal status to attach a note to that check.
+
+Goal handoff shows pending checks, recorded evidence and a command to
+continue. A pending check has no attached evidence. A note describes what
+someone observed. The plan still runs its configured acceptance checks.
+
+Goal status and goal handoff take --json and return the same fields: outcome,
+checks, evidence and previous_checks. Each check has a command and its own
+evidence list. An empty outcome means the project has no goal.
+
+Use goal update to revise an outcome or replace its checks while keeping
+notes. Include only the desired checks, or pass --clear-checks to remove
+them all. Notes on removed checks are kept as previous check evidence. A
+changed outcome also moves existing check notes to previous evidence so each
+current check starts pending. Goal set starts over with a new goal.
+
+Use --goal with plan, expand or run to use the goal and its checks. A task
+given after -- is kept alongside the saved outcome. You can include additional
+checks on the command line.

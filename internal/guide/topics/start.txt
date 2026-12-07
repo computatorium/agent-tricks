@@ -1,0 +1,73 @@
+# First steps
+
+# In chat
+
+After ax install, restart the harness. In Codex type $ax or pick ax under
+/skills. In Pi, Claude Code, Antigravity, OpenCode and Cursor type /ax. Zed,
+VS Code and Hermes get the skill without a chat command: ask the agent to use
+ax. ax help hosts has the details for each harness.
+
+Try: "Review the parser with 2x_x5. Check source spans and error recovery."
+Each of the two leads gets five reviewers. "Five reviewers total" shares five
+reviewers between the leads; "five agents total" counts the leads in a team of
+five. Add "plan only" to see the assignments before any work starts.
+
+# Plan, run and check
+
+  ax 2x_x5 build -- "Add source spans"
+  ax expand .x2 review --host pi -- "Review the patch"
+  ax run _ build --model builder=sol --check "go test ./..." -- "Repair it"
+  ax recipe list
+
+A shape such as 2x_x5 is leads, then "x", then workers for each lead; "." or
+"_" stands for one lead. --format table lists the individual assignments and
+--format json is for programs. A run that writes starts from a clean Git
+revision, gives each writer its own checkout and saves a patch; a --check
+command runs in another checkout. ax history show RUN shows the result and ax
+apply RUN stages the patch.
+
+# Settings, aliases and prompts
+
+  ax config keys
+  ax config get role.builder.effort --host codex
+  ax config set harness.codex.role.builder.effort high
+  ax alias rr plan .x2 review --mode adversarial
+  ax rr -- "Check the parser"
+  ax prompt set role.reviewer --host pi -- "Check each claim against the diff."
+
+ax config show --explain prints the settings in effect and where each comes
+from; ax help settings lists every setting. ax features, ax enable FEATURE
+and ax disable FEATURE switch a command or a group of them. ax prompt list,
+diff and reset inspect and restore the instructions models receive. ax command
+add NAME -- PROGRAM ARG registers a program you trust as an ax command, and ax
+harness native HOST -- ARGS passes arguments straight to a harness.
+
+# Output
+
+In an interactive terminal ax uses color, Unicode symbols, tables fitted to
+the width, and a spinner for anything slower than about 150 ms. When output
+is piped or a harness runs ax, it is plain and compact with no motion. Plain
+output is also used when NO_COLOR is set, when TERM is dumb, in a locale that
+is not UTF-8, and on a Windows console that cannot process escape sequences.
+Progress is drawn on standard error, so results stay clean, and every listing
+command accepts --json.
+
+output.mode (auto, rich, plain, json) overrides the detection; json behaves
+as if every command had --json. output.color, output.unicode and output.motion
+(auto, on, off) each switch one capability; "on" has no effect where the
+terminal cannot show it.
+
+# Where ax keeps things, and removing it
+
+ax paths prints every location. A project holds its settings in
+.ax/config.toml, language definitions in .ax/languages.json and prompt
+overrides under .ax/prompts. Goals, run records, checkpoints, replies,
+archives and patches are in ax's private state directory. Each installed
+integration has a receipt saying what ax wrote.
+
+ax uninstall HOST removes one integration and touches nothing else. ax
+uninstall, with no host, removes every integration and then stops keep-awake
+and removes ax's hooks, state, caches, locks and settings file. --keep-config
+keeps your settings. Reset backups hold data you cleared, so they are kept
+and listed unless you pass --delete-backups. From a checkout, go run
+./tools/setup uninstall also removes the binary.

@@ -1,0 +1,7 @@
+# Commands
+
+Every command, printed from the command table in the binary. ax help COMMAND
+adds the options of one command. The shared options --project DIR, --host
+NAME and --profile NAME can precede or follow any command name.
+
+{{commands}}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · ax</title>
+  <link rel="icon" href="./ax.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./dashboard.css">
+  <link rel="stylesheet" href="./tiles.css">
+  <link rel="stylesheet" href="./editor.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to dashboard</a>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="brand"><img class="brand-mark" src="./ax.svg" width="32" height="32" alt=""><span>Agent Tricks</span></div>
+      <button id="nav-toggle" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Dashboard screens"></button>
+      <nav id="navigation" aria-label="Dashboard screens"></nav>
+      <div class="sidebar-tools">
+        <span class="connection" id="connection" role="status">Connecting…</span>
+        <button type="button" id="refresh" title="Refresh" aria-label="Refresh"></button>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <header class="page-header">
+        <h1 id="title">Overview</h1>
+        <div class="page-actions" id="actions"></div>
+      </header>
+      <search class="filters" aria-label="Usage">
+        <form id="filters">
+          <label class="range-field"><span>Period</span><select id="range" name="range"></select></label>
+          <label class="search-field" id="filter-field"><span class="sr-only">Filter</span><input id="filter" name="filter" type="search" placeholder="Search usage" autocomplete="off" spellcheck="false"></label>
+        </form>
+        <p id="description"></p>
+      </search>
+      <p id="status" role="status"></p>
+      <div id="content" aria-busy="true"></div>
+      <noscript>Enable JavaScript to view the live dashboard.</noscript>
+    </main>
+  </div>
+  <dialog id="detail" class="detail" aria-labelledby="detail-title" closedby="any">
+    <header class="widget-header"><h2 id="detail-title">Details</h2><button id="close-detail">Close</button></header>
+    <div id="detail-body" class="widget-body"></div>
+  </dialog>
+</body>
+</html>

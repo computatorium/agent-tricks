@@ -1,0 +1,264 @@
+# Usage and dashboard
+
+ax usage prints token use and spend. ax dash and ax dash web show the same
+usage and activity in the terminal and browser. This guide marks rules that
+still need confirmation as "unverified".
+
+  ax usage               the card: top provider, spend, tokens, requests, top
+                         model, burn rate, trend, paid and value, budgets
+  ax usage plans         limit windows, credits and tier advice per plan
+  ax usage providers | models | harnesses | projects | sessions
+                         one table by that dimension: tokens, requests, cost,
+                         cost per request, cache hit, subagent share, last use
+  ax usage accounts      every login and API key ax can see, and what each
+                         reported; accounts made with ax account are read
+                         without usage.dirs and shown as nickname (label)
+  ax usage activity      what other sessions and ax runs are doing now
+  ax usage tips          the overview's tips, as a list
+  ax usage setup         each harness's status; at a terminal it offers the
+                         sign-in command for a harness with no usage. Offline ax
+                         prints the command without launching it
+  ax usage clean         delete the usage cache
+  ax dash                live terminal dashboard, or a plain overview when piped
+  ax dash --json         usage snapshot for scripts
+  ax dash web            serve the dashboard and print a private local URL
+  ax dash web --offline  use local data without querying provider accounts
+
+There is one flag per filter dimension (--provider, --account, --model,
+--harness, --session, --billing, --subagent, --since, --until, --min-cost,
+--min-tokens). Select a project with --filter project:NAME, because --project
+is the shared option for the project directory. --logo applies to the card;
+the dashboard follows dash.logo.
+
+Money paid includes provider bills, prorated subscriptions and metered usage
+outside a report. If the logs cannot establish whether a bill covers a request,
+its estimate appears separately as unattributed usage.
+
+Sources live in detail views (Enter on a row, or i on the plans screen) and in
+--json, never inline; the card and the tables show the figures and nothing else.
+The one exception is a condition that needs action, such as a failed account
+query or stale facts, which shows as a single warning line.
+
+# Dashboard
+
+Open the URL printed by ax dash web (also ax dash --web) in a browser on this
+computer. Keep the command running while the page is open. Ctrl-C stops the
+server. Range and filter flags set the starting view in either dashboard.
+
+Choose Edit layout on the web overview, or press w on the terminal overview.
+The automatic layout uses the harnesses, accounts, activity and limits ax
+finds. Saving a layout pins widget order, size and visibility in dash.layout.
+Other open dashboards using the same settings pick up the change.
+In the terminal, use Up/Down to select a tile, Left/Right to size it, +/- to
+move it and Space to toggle visibility. Enter saves, Esc cancels and R
+restores the automatic layout.
+In the browser, add or hide tiles in the Widget library. Drag a tile by its
+move handle, or focus the handle and press an arrow key. Home and End move it
+to the first or last position. Click the handle for move buttons. Change Size
+on a tile and choose Save layout. Reset to automatic lets ax choose again.
+
+On narrow screens, open the menu to switch screens. Select a table heading to
+sort it, then select it again to reverse the order. Close a detail window with
+Escape, the Close button, or a click on the dimmed background.
+
+Compact tiles emphasize the leading value. Standard and wide tiles show
+more metrics or a larger chart. Tall and large tiles expose longer rankings
+and supporting details. Expand extra rows for longer rankings. Hover or tap a
+browser chart to see a sample's time and value. Tab to a chart and use the
+arrow keys to move between samples, Home or End to jump, and Escape to dismiss
+the readout. Each bar in a narrow chart shows its group's highest sample.
+
+Add Prompt cache, Context size, Reasoning tokens and Subagent usage to see
+where tokens go. Harness usage breaks down CLI, IDE and other surfaces.
+Quota runway shows when a limit may be reached, the confidence and how far
+ahead of reset that would be. Reset calendar includes recorded gifted resets.
+Pricing coverage, Billing breakdown and Monthly outlook distinguish recorded
+usage value, estimated charges and the forecast across all accounts.
+
+Open browser tabs receive changes after the local scan. Hidden tabs pause
+requests. Active logs are checked each dash.interval, with a full directory
+check every 15 seconds for resumed older sessions. Provider readings update
+on usage.poll independently of local log updates.
+
+For example, ax config set dash.layout 'spend:wide,!trend:standard' --user
+moves Spend first and hides Spend trend. Omitted widgets use their defaults.
+
+Accounts includes configured login nicknames with no recorded billing data.
+Plans and limits leads with observed readings. Press i or select Show sources
+for plan comparisons and source notes. Provider billing rules are below.
+
+{{dashboard}}
+
+A setting changed on the settings screen is written to your user settings and
+applies at once.
+
+On every table screen and on the agents screen, Enter goes one level deeper
+and Esc one level back: the table, then a detail pane with everything about
+the row (long text wrapped, sources last), then Enter again filters every
+screen to that row, matching it exactly. Esc then removes that filter, and
+quits only from an unfiltered table. The keys that work everywhere also work
+in the detail pane.
+
+# Agents and runs
+
+ax usage activity lists the harness sessions that are working, waiting for
+you or idle, the ax runs that are unfinished and where they stopped, and what
+keeps the computer awake. It reads only ax's own state and the recent session
+logs, and uses no network. Sessions appear once hooks are installed (ax help
+hooks); until then they come from the logs alone. The agents screen of the
+dashboard (g) shows the same: Up and Down select a session or run, and Enter
+shows everything known about it, including the command that continues a run.
+
+--json carries the full data. It has one merged sessions list, each session
+with its hook state and its log figures, besides the runs, the keep-awake
+state, the research briefs and the notes.
+
+# Where the numbers come from
+
+Logs are read from each harness's own files; nothing is sent. The directories
+are each system's defaults, the harness's own environment variable, and any
+in usage.dirs. Paths were checked on 2026-11-18 on macOS only, unless stated.
+
+Claude Code      ~/.claude, ~/.config/claude (CLAUDE_CONFIG_DIR), projects.
+                 Per-request tokens, cache writes, service tier, sidechains.
+Codex            ~/.codex (CODEX_HOME), sessions and archived_sessions.
+                 Per-request and reasoning tokens, subagent sessions, plan
+                 limit windows.
+Pi               ~/.pi/agent (PI_CODING_AGENT_DIR), sessions. Per-request
+                 tokens and the cost Pi recorded.
+Gemini CLI       ~/.gemini/tmp, session-*.json. Per-message tokens. Format
+                 and paths unverified: no files on the checked machine.
+VS Code Copilot  User/workspaceStorage and emptyWindowChatSessions. Prompt and
+                 completion tokens, with no cache or reasoning split.
+OpenCode, Cursor, Zed, Hermes, Antigravity
+                 Counted but not read: they keep SQLite or protobuf stores
+                 that the Go standard library cannot read. The card says so.
+
+Unverified: every Linux and Windows path; OpenCode documents only Linux;
+Cursor's Linux and Windows paths come from forum posts.
+
+When online, and unless usage.accounts is off, ax also asks each account:
+
+Claude login     the login's own usage endpoint on api.anthropic.com, with the
+                 token from .credentials.json or the macOS keychain.
+Codex login      the chatgpt.com usage endpoint, token from auth.json.
+Gemini login     Code Assist endpoints on cloudcode-pa.googleapis.com, token
+                 from oauth_creds.json. Not a public API.
+Anthropic admin  /v1/organizations/cost_report, key ANTHROPIC_ADMIN_KEY. Needs
+                 an organization admin key and covers the whole organization
+                 from the UTC month start. The anthropic-version value and the
+                 endpoint path are unverified (2026-11-19).
+OpenAI admin     /v1/organization/costs, key OPENAI_ADMIN_KEY or a variable
+                 named in usage.keys.
+OpenRouter       /api/v1/key (any key) and /api/v1/credits (management key).
+DeepSeek         /user/balance. Available balances by currency.
+Moonshot         /v1/users/me/balance on api.moonshot.ai only.
+
+Google API, xAI, Mistral, Groq, Together, Fireworks, Z.ai, Alibaba, GitHub
+Copilot and Cursor have no endpoint ax queries; for them ax has logs, prices
+and plan notes only.
+
+# Prices and billing rules
+
+Each request is priced from the price table (ax help models): "exact" is the
+model's own list price, "approx" a base model's price, "recorded" the cost the
+harness logged, and "none" is counted but not costed.
+
+- Cached tokens follow the provider's rule: Anthropic prices reads and writes
+  (a one-hour write costs twice the input rate); OpenAI, DeepSeek and Moonshot
+  discount reads; Google prices reads and storage.
+- Long-context rates apply above the price row's own threshold: 272,000
+  tokens for OpenAI, 200,000 for Google and xAI.
+- Service tiers: Anthropic batch 0.5 and US-only 1.1; OpenAI flex 0.5 and
+  priority 2; Google batch and flex 0.5 and priority 1.8. The flex and
+  priority factors are unverified (2026-11-19). A tier without a published
+  figure is priced as standard.
+- Open Plans to see the windows and reset times available for your account.
+  Show sources gives the basis and date for each plan's pricing and limits.
+  usage.stale_after controls when ax flags old plan facts.
+
+# Paid and value
+
+Each request is billed as subscription, metered, free or unknown. A harness
+signed in to a plan is subscription; a harness running on an API key is
+metered; where both a login and a key exist, or the login may be a free tier,
+it is unknown.
+
+Value is the API price of subscription use: what the same tokens would cost at
+list prices. It is never counted as money. Paid is the metered cost, plus each
+matching subscription's fee prorated at days/30 of its monthly price. A
+provider's billing report replaces the log-priced cost of the requests it
+covers, when it is in USD and its midpoint falls inside the period.
+
+# When a subscription may run out
+
+  ax usage plans --offline --json
+  ax usage resets record --account KEY --window LABEL
+  ax usage resets --account KEY --json
+
+Each limit window learns its own rate from recent readings on that account
+and tier. A forecast shows the projected share used by the scheduled reset,
+the observation time, the number of rate intervals and confidence. Similar
+hours in previous cycles contribute as history accumulates. The estimate
+assumes that activity continues at the learned rate. Sparse or stale readings
+may leave it empty. Confidence reflects the amount and consistency of data.
+
+When a provider grants an early reset, copy the account key and window label
+from the plan listing. Record it when observed, or add --at RFC3339 to supply
+the time. Until a newer reading arrives, the affected window shows the gifted
+reset and leaves the next scheduled reset unknown. After a newer reading, the
+plan keeps the last gifted reset time alongside the current window. The
+record stays local and survives ax usage clean. List all recorded grants
+with ax usage resets.
+
+# Budgets and alerts
+
+usage.budget.daily, weekly and monthly are dollar limits (0 means none) over
+the calendar day, the ISO week and the month, in local time.
+usage.budget.basis chooses what counts: paid counts metered cost, value counts
+every request at API prices. usage.budget.warn is the percentage that warns;
+100 percent is exceeded. The card shows each budget with a straight-line
+forecast to the end of its period. One notification is sent per threshold
+crossed (ax help notifications); a notification that fails is a note, never
+an error.
+
+# Privacy
+
+- Read: session logs (counts, models, times, IDs and paths; prompt text is
+  never kept), each harness's non-secret account configuration and, only when
+  asking an account, the credential from where its tool keeps it.
+- Sent: a credential goes only to its own provider's host, over HTTPS, and
+  redirects are refused. Credentials are never stored, logged, refreshed or
+  cached.
+- usage.keys and usage.dirs choose which environment variables and
+  directories are used. They are read from your user settings only; a value
+  in a project's settings is ignored with a note, so a cloned repository
+  cannot send one of your variables to a provider.
+- --offline makes no request and reads no credential.
+
+# Cache
+
+The usage directory of the ax cache (ax paths shows it) holds the parsed logs,
+the limit samples for harnesses that keep only the latest, and the budget
+thresholds already notified. ax usage clean and ax uninstall remove exactly
+those files, and the directory when that empties it.
+
+# Tips
+
+The overview shows up to dash.tips one-line suggestions, each naming the
+command, key or setting that acts on it. d hides the first tip shown; the
+hidden ones are listed in usage.tips.hidden, and removing an ID brings the tip
+back. A tip reads data already loaded and sends nothing. dash.tips = 0 shows
+none.
+
+On the web overview, expand Command to see what to run. For unfinished runs,
+expand Run details to read the newest task and its resume command.
+
+ax usage tips prints the same tips. It refreshes the usage data as any view
+does, which the limit tips need, but sends no notifications.
+
+usage.stale_after is how old provider rules and plan facts may be before ax
+warns, and 0 means they are never stale; models.stale_after does the same for
+the model price table.
+
+{{usage-tips}}

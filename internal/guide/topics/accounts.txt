@@ -1,0 +1,107 @@
+# Accounts
+
+ax account keeps several logins per harness (Claude Code, Codex, Pi and
+Antigravity) and makes adding, signing in, switching, naming and removing one
+a single command.
+
+  ax account add work              make the account, link shared parts, sign in
+  ax account add work --adopt DIR  register a directory you already have
+  ax account use work              new launches use work
+  ax account list                  accounts, the one in use, login state
+  ax account status                links, launchers, a switch a crash cut short
+  ax account remove work           preview; --apply deletes
+  ax account run work -- ARGS      start the harness once as work
+
+The command table has every flag (ax help account). The sections below are
+printed from the adapter table in the binary.
+
+# What an account is
+
+An account is a login plus the place its files live. Two kinds exist:
+
+- A directory: Claude Code, Codex and Pi read their config directory from one
+  variable, so each account gets its own directory and two terminals can use
+  two accounts at once. ax sets the variable at launch and no other.
+- A slot: Antigravity keeps one login per computer, so accounts take turns in
+  that one place and never run side by side.
+
+The nickname is yours to change (ax account rename). The id and the directory
+are fixed when the account is added. The default account is the harness's own
+directory and login; it exists without being added and cannot be removed.
+
+# What is shared and what is per account
+
+A new account links the parts of the default directory that hold preferences,
+so a change is made once. History and every credential or state file stay
+per account. A harness's runtime parts are always linked, or it would not
+start. Which parts are linked by default is the account.share setting.
+
+{{account-harnesses}}
+
+# Using an account
+
+ax account init bash|zsh|fish|pwsh prints the one line to add to your shell
+startup file. ax never edits that file. The line puts ax's launcher directory
+first on PATH, so claude, codex and pi start through ax and pick the account,
+and a nickname launcher such as claude-work starts that account directly.
+
+ax account use takes effect at the next launch of the harness; a running
+session keeps the account it started with. In ax dash, u on the accounts
+screen does the same as ax account use with no flag.
+
+  ax account use work              every new launch, anywhere
+  ax account use work --project    launches in the current project
+  ax account use work --shell      this shell only: prints a statement to eval
+  ax account use work --everywhere also the harness's default login, so IDE
+                                   extensions and desktop apps follow
+
+The choice is made in this order: a variable you set yourself, which ax passes
+through untouched; the shell; the project; the global choice; the default.
+ax account status says which applied and why.
+
+--everywhere works for Claude Code and Codex. It moves the login through the
+OS secure store rather than copying it, because refresh tokens rotate and a
+copy would sign the other place out. It refuses while the harness is running,
+and a crash part-way is finished or undone the next time any account command
+runs; until then the launchers refuse to start that harness. While another
+account's login holds the default place, the default account's own login is
+parked, and so is any login moved out of a directory that was signed in
+again: signing in, out or launching as that account refuses and names the
+switch that brings its login back.
+
+# Where logins are kept
+
+A login is kept only where its harness keeps it: a file in the account
+directory, or the OS secure store (Keychain on macOS, Secret Service on Linux,
+Credential Manager on Windows). ax never writes a login to a file of its own,
+a log, an output or an error. A login parked during a switch is the only copy
+ax keeps, in the secure store under the service ax-account. Listings and
+--json carry names, paths and login states, never a token.
+
+On Linux the secure store needs secret-tool (libsecret-tools on Debian and
+Ubuntu, libsecret on Fedora and Arch). Without it ax says so and does not fall
+back to a file.
+
+# Removing accounts and uninstalling
+
+ax account remove previews what it would delete, and --apply does it. An
+account directory that was there before ax (--adopt) is never deleted. A
+directory that stays (--keep-dir) gets its parked login back unless it was
+signed in again; the preview says which.
+
+ax uninstall, or go run ./tools/setup uninstall, finishes any interrupted
+switch, puts the default login back where its harness reads it when ax holds
+it (otherwise the login in place stays), deletes every login ax stored in the
+secure store, each listed by the preview, removes the launchers, each
+account's ax skill, the links ax made and the registry, and keeps the account
+directories with their logins and history. --delete-accounts deletes the
+ones ax made as well. Add --dry-run to ax uninstall to list all of it first.
+If a harness is running and holds another account's login, uninstall stops
+before deleting anything and says what to quit.
+
+# Limits and sources
+
+Each harness lists what it cannot do under its name above, from the adapter
+table. Sources, all read on 2026-11-20: code.claude.com/docs/en/authentication
+for Claude Code, developers.openai.com/codex/config-reference for Codex and the
+Pi coding-agent package documentation for Pi.

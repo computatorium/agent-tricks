@@ -1,0 +1,117 @@
+# Harnesses
+
+ax install adds ax to the harnesses it detects; ax install HOST picks one and
+ax install all installs every integration. Restart the harness to load its
+command. ax uninstall HOST removes the integration with its hooks, remembered
+locations, locks and state. A config directory that is a symbolic link (stow,
+chezmoi) is followed, and installing over an unmodified older ax integration
+upgrades it in place.
+
+# What ax can do in each harness
+
+These rows are printed from the adapter table in the binary. "ax run" is the
+worker sessions ax can start. A capability is off, with its reason, wherever
+no documented format could be verified or ax cannot use it safely. ax reset
+covers every harness listed (ax help reset).
+
+{{capability-matrix}}
+
+# More on the facts above
+
+Skill locations and the Hermes command line were checked on 2026-11-18: VS
+Code skills (code.visualstudio.com/docs/copilot/customization/agent-skills),
+Zed skills (zed.dev/docs/ai/skills), Hermes CLI
+(hermes-agent.nousresearch.com/docs/reference/cli-commands). Zed reads skills
+from ~/.agents/skills and VS Code from ~/.copilot/skills; Codex also reads
+~/.agents/skills, so a Zed install shows up there too.
+
+Checked 2026-11-19:
+
+- OpenCode 2: plugins subscribe with ctx.event.subscribe
+  (opencode.ai/docs/build/plugins/server); events carry data.sessionID and
+  location.directory (opencode.ai/docs/openapi.json). The V1 plugin API names
+  events differently and is not supported.
+- Antigravity: the hook events are SessionStart, Stop, PreInvocation,
+  PostInvocation, PreToolUse and PostToolUse. The settings page
+  (antigravity.google/docs/settings?tab=cli) gives
+  ~/.gemini/antigravity-cli/settings.json as the user settings file, while
+  skills live in ~/.gemini/config/skills; ax reads both.
+
+Checked 2026-12-07:
+
+- Pi: tool hooks report the name of each finalized tool call, and compact
+  hooks run before automatic compaction and /compact. Update the extension
+  with ax install pi, then use /reload (docs.pi.dev/latest/extensions).
+- VS Code: use the Copilot session target. On Windows ax writes an explicit
+  PowerShell command to the same version 1 hook file used on macOS and Linux
+  (code.visualstudio.com/docs/agent-customization/hooks).
+
+# Working in each harness
+
+Codex
+  In chat: the lead can start, steer and wait for named agents.
+  ax run: select an OpenAI model and a supported effort. Builders edit an
+  isolated worktree; reviewers use the read-only sandbox.
+  Sources: learn.chatgpt.com/docs/agent-configuration/subagents,
+  learn.chatgpt.com/docs/non-interactive-mode
+
+pi
+  In chat: /ax runs the current task and /ax plan previews it. Native teams
+  need an extension with delegation controls.
+  ax run: each worker is a new pi process with file-reading tools. A builder
+  returns a patch for ax to apply. Use the full provider and model ID.
+  Sources: docs.pi.dev/latest/cli, docs.pi.dev/latest/rpc-commands
+
+Claude Code
+  In chat: the lead can restrict child types with Agent(name). The installed
+  reviewer has Read, Glob and Grep.
+  ax run: the adapter checks the selected model and effort. Builders have
+  workspace-scoped file tools. A conflicting CLAUDE_CODE_EFFORT_LEVEL needs a
+  settings change.
+  Sources: code.claude.com/docs/en/sub-agents,
+  code.claude.com/docs/en/model-config#adjust-effort-level
+
+Antigravity
+  In chat: native invoke_subagent starts a fresh conversation. Select a branch
+  workspace for a writer.
+  ax run: agy models lists the model slugs for your account. Workers read
+  files and can return a patch. The reviewer profile disables command
+  execution.
+  Sources: antigravity.google/docs/subagents?tab=cli,
+  antigravity.google/docs/permissions?tab=cli
+
+OpenCode
+  In chat: /ax works in the OpenCode 2 TUI; the plugin passes the request to
+  the current session. Confirm the tool permissions of each native subagent.
+  ax run: workers start in archived standalone sessions with read, glob and
+  grep. Select provider/model and an advertised variant; ax verifies both from
+  the finished session's export. Builders can return a patch. The restriction
+  checks (version, config, agent permissions) share one 20 second budget.
+  Sources: opencode.ai/docs/commands/, opencode.ai/docs/cli/commands/,
+  opencode.ai/docs/permissions/
+
+Cursor
+  In chat: the editor and the CLI share the skill and the named read-only
+  reviewer.
+  ax run: with a signed-in Cursor Agent CLI, workers run in Ask mode and
+  builders can return a patch. Use cursor/auto, or an exact model or reasoning
+  variant from agent models. ax doctor --host cursor --json reports editor and
+  CLI availability separately.
+  Sources: cursor.com/docs/skills, cursor.com/docs/subagents,
+  cursor.com/docs/cli/reference/parameters
+
+ax prompt show role.reviewer --host NAME prints the review instructions a
+harness receives.
+
+# Handoffs and review
+
+Give each parallel worker one owner and a separate scope. Use the worker's ID
+to send it a changed constraint or a failed check. Pass artifact paths, the
+candidate revision and check results to the next worker, and have a fresh
+reviewer check the integrated candidate against the original task.
+
+Sources: parallel agents (arxiv.org/abs/2610.10263), handoff timing
+(arxiv.org/abs/2610.35959), context management
+(arxiv.org/html/2610.37224v1#S5.SS5), step-linked steering
+(arxiv.org/html/2611.04466v1#S5.SS2), multi-step verification
+(arxiv.org/abs/2611.07166)

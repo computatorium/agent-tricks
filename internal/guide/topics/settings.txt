@@ -1,0 +1,48 @@
+# Settings
+
+One registry defines every setting. ax config keys lists them, ax config
+show --explain prints the values in effect with the source of each, and the
+reference below is printed from the same registry.
+
+  ax config get KEY
+  ax config set KEY VALUE [--user] [--profile NAME]
+  ax config unset KEY [--user]
+  ax config path [--user]
+
+# Files and layers
+
+Settings are TOML. ax config set writes the project's file, .ax/config.toml;
+--user writes your own file instead (ax config path --user shows it), which
+applies to every project.
+
+A value can be set in four layers. Later layers win:
+
+1. plain settings:    role.builder.effort = "high"
+2. for one harness:   [harness.codex] or harness.codex.role.builder.effort
+3. for one workflow:  [workflow.build]
+4. overrides:         [override], which beats the other three
+
+Within a layer the project's file wins over yours. A [profile.NAME] section
+holds the same layers and applies only when --profile NAME is given. Flags on
+the command line beat every file.
+
+# What only your own file can switch on
+
+Whatever makes ax act on the computer is off until you turn it on: hooks,
+keep-awake, notifications and reset. A project's file arrives with a clone,
+so it can keep these off but cannot start them: awake.auto, notify.channel
+and hook.context are switched on only in your user file (add --user), and a
+project cannot re-enable the awake, notify, hook or reset feature after your
+file disabled it. ax config show --explain names any line it ignored for this
+reason. usage.keys and usage.dirs are read from your user file only.
+
+# Feature switches
+
+ax features lists every switch. ax disable NAME turns off a command or one of
+its subcommands (NAME.SUBCOMMAND); ax enable NAME turns it back on. A
+disabled hook, keep-awake or notification feature can still be stopped (off)
+and inspected (status).
+
+# Reference
+
+{{settings}}

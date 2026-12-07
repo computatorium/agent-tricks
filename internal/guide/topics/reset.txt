@@ -1,0 +1,136 @@
+# Reset
+
+ax reset clears chosen kinds of a harness's data and leaves it working.
+
+  ax reset claude                  preview: every path, its size, what is kept
+  ax reset claude codex --what cache,history
+  ax reset all --apply             clear, keeping a backup
+  ax reset undo [BACKUP]           restore the newest, or the named, backup
+  ax reset backups                 list the backups
+
+The categories for --what are memory, settings, plugins, cache and history;
+the default is all of them.
+
+# What it does and refuses to do
+
+- The default is a preview. Nothing changes without --apply.
+- Credentials and the files a harness needs to start are never selected. The
+  preview lists them as "keep" with the reason. To sign out, use the harness.
+- Files that may hold credentials (Claude settings.json, which can carry
+  apiKeyHelper or env keys, and Codex config.toml) are kept unless you name
+  the category: --what settings.
+- The harness's own directory stays. For plugin, skill and cache directories
+  only the contents are cleared, and what ax installed (ax, ax-*, ax.*) is
+  left for ax uninstall. Clearing settings does remove ax's hook entries from
+  the harness's settings file; ax hook on puts them back.
+- Symbolic links are cleared as links and never followed. A path that reaches
+  outside the harness's directory through a link is kept.
+- --apply and undo refuse while the harness is running, unless you add
+  --force. On macOS and Linux the check is pgrep by name, plus a command-line
+  match for harnesses that run as a Node script or an Electron app; on Windows
+  it is tasklist. It can miss a harness started another way. A harness you run
+  ax from counts as running.
+
+# Backups and undo
+
+- --apply moves the cleared paths into a backup under the reset directory
+  shown by ax paths. Moving, not copying, means undo puts back identical files
+  and a large history costs no extra space.
+- reset.backups (default 3) is how many backups are kept; the oldest are
+  deleted. --no-backup deletes instead and cannot be undone.
+- ax reset undo replaces any path that exists again, then deletes the backup.
+  It records each restored item, so a retry after a failure restores the rest.
+- If clearing fails part way, everything already cleared is moved back. If
+  that also fails, the backup is kept and the error names it. A backup is
+  never deleted while it holds the only copy of anything.
+
+# What is disposable and what is kept, per harness
+
+"docs" marks a claim taken from the vendor page under Sources. Every other
+path was seen on a real install on 2026-11-18 and placed by its name and
+contents. A path ax could not place with confidence is kept.
+
+claude (~/.claude or CLAUDE_CONFIG_DIR; all from docs)
+  memory: CLAUDE.md, rules/, agent-memory/, projects/*/memory
+  settings: settings.json, keybindings.json, themes/, output-styles/
+  plugins: the contents of plugins/ skills/ commands/ agents/ workflows/
+  cache: cache/ paste-cache/ shell-snapshots/ session-env/ debug/ image-cache/
+    backups/ stats-cache.json usage-data/ remote-settings.json
+    policy-limits.json*
+  history: history.jsonl, transcripts under projects/*/, file-history/ plans/
+    tasks/ uploads/ todos/
+  kept: .credentials.json, .claude.json (account, trust, MCP servers),
+    sessions/, jobs/, daemon/
+
+codex (~/.codex or CODEX_HOME)
+  memory: memories/
+  settings: config.toml (docs)
+  plugins: the contents of plugins/ skills/
+  cache: cache/ models_cache.json shell_snapshots/ tmp/ log/
+  history: sessions/ archived_sessions/ history.jsonl session_index.jsonl
+  kept: auth.json, *.sqlite* (internal databases, not verified safe to
+    clear), installation_id
+
+pi (~/.pi/agent or PI_CODING_AGENT_DIR)
+  settings: settings.json
+  plugins: the contents of extensions/ skills/
+  history: sessions/
+  kept: auth.json, trust.json
+
+opencode (~/.cache/opencode, ~/.local/share/opencode)
+  cache: the cache directory's contents and log/
+  kept: auth.json. Config, plugins and sessions are not offered: they were
+    not seen on the test install.
+
+cursor (~/.cursor, and its application data directory)
+  settings: cli-config.json argv.json User/settings.json User/snippets
+  plugins: the contents of extensions/ plugins/ skills/ agents/
+  cache: the Chromium caches and logs/
+  history: User/workspaceStorage, User/History
+  kept: User/globalStorage (extension state and sign-in), Cookies, Local
+    Storage
+
+vscode (~/.vscode, and its application data directory)
+  As cursor, plus agent-plugins/ under plugins.
+
+zed (~/.config/zed; data in ~/Library/Application Support/Zed or
+~/.local/share/zed)
+  memory: prompts/
+  settings: settings.json themes/
+  plugins: extensions/
+  cache: node/ prettier/ languages/ hang_traces/
+  history: conversations/ threads/
+  kept: db/
+
+agy (Antigravity, ~/.gemini)
+  settings: antigravity-cli/settings.json, config/config.json
+  plugins: the contents of config/skills config/agents
+  cache: antigravity-cli/cache log crashes
+  history: history.jsonl, conversations/
+  kept: bin/, installation_id, config/mcp_config.json
+
+hermes (~/.hermes or HERMES_HOME; all from docs)
+  settings: the contents of skins/
+  plugins: the contents of desktop-plugins/
+  cache: the contents of logs/
+  kept: .env, auth.json, config.yaml, state.db, sessions/, skills/,
+    profiles/, hermes-agent/. The vendor page does not say where memory,
+    caches or checkpoints live, so none are offered.
+
+Application data directories: macOS ~/Library/Application Support/NAME, Linux
+$XDG_CONFIG_HOME or ~/.config/NAME, Windows %APPDATA%\NAME (Zed's data is in
+%LOCALAPPDATA%\Zed). Reset on Windows is tested through path construction
+only.
+
+# Sources
+
+- Claude Code, "Explore the .claude directory",
+  code.claude.com/docs/en/claude-directory (fetched 2026-11-18): the memory,
+  history, cache and kept rows, including that .claude.json, settings.json and
+  plugins/ hold the account, preferences and installed plugins.
+- Codex configuration, learn.chatgpt.com/docs/config-file/config-basic
+  (fetched 2026-11-18): config.toml, profile.config.toml and the memories
+  feature flag only.
+- Hermes Agent,
+  hermes-agent.nousresearch.com/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-hermes-agent
+  (fetched 2026-11-19): the hermes paths.

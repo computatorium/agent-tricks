@@ -1,0 +1,20 @@
+# Build outputs
+/ax
+/ax.exe
+/setup
+/setup.exe
+/refresh
+/refresh.exe
+*.test
+*.out
+*.prof
+/dist/
+/bin/
+
+# Project state ax writes while it runs
+.ax/*.lock
+
+# Local harness settings, session data and worktrees
+.claude/
+.codex/
+.DS_Store

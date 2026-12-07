@@ -1,0 +1,187 @@
+# Model evidence
+
+ax chooses models and reasoning efforts from published prices and benchmark
+scores that ship inside the binary and can be refreshed without a rebuild.
+The built-in snapshot is dated 2026-11-17: 1,482 quality measurements on 27
+metrics, covering 410 model configurations in 204 named model groups, and
+prices for 705 route and model ID pairs. A model can have a published price
+and no benchmark result.
+
+# What the scores measure
+
+Compare models on the same metric and conditions. A harness and an effort can
+change the order.
+
+Artificial Analysis
+  Intelligence Index v5.0.1, six professional capability indices (finance,
+  law, healthcare, engineering and others) and Coding Agent Index v2.1, in
+  published index points. Each row keeps the source effort, and the
+  benchmark's cost and minutes per task where published.
+  artificialanalysis.ai/leaderboards/models,
+  artificialanalysis.ai/#capability-indexes
+Epoch AI
+  1,367 measurements from 11 benchmarks Epoch ran itself, including GPQA
+  Diamond, FrontierMath v2, SimpleQA Verified, MirrorCode, Furniture Assembly
+  and SWE-bench Verified: the source mean times 100. Labels keep the effort or
+  version Epoch names, with the run ID, run date and standard error when
+  given. Repeated observations of one model version and metric use the most
+  recent dated run. Third-party benchmark files in the archive are excluded.
+  Data adapted from Epoch AI, "Capabilities & benchmarking", accessed
+  2026-11-17, under its Creative Commons Attribution license.
+  epoch.ai/benchmarks/use-this-data
+ARC Prize
+  ARC-AGI-3, Standard and Provider Adapter: percentage on the semi-private
+  set. The standard harness carries model-written notes; the provider adapter
+  can preserve reasoning state. arcprize.org/leaderboard
+Multi-step SWE
+  Complete solve rate for nine model and harness pairs: the percentage of runs
+  that passed every step, four runs on each of 69 tasks.
+  arxiv.org/abs/2611.07166 (Table 5)
+Anthropic
+  FrontierCode 2.0, Terminal-Bench-Science 0.1, AutomationBench, tool-enabled
+  HLE and tool-free Chartography, as percentages from the 9 November
+  comparison, which predates GPT-6.2 and evaluated GPT-6 Astra.
+  www.anthropic.com/claude-fable-and-mythos-5-2
+
+ax models scores combines them. The balanced metascore averages within each
+discipline and weights the selected disciplines equally; the floor is the
+lowest discipline average; the mean weights every selected measurement
+equally. A missing measurement excludes a model from that comparison, and a
+published index is kept apart from its own component tests.
+
+# Prices
+
+ax models prices and ax models cost use USD per million text tokens. A missing
+field means the source gave no fixed rate; a zero is a published zero. Route
+IDs are exact and keep their case.
+
+Provider    Rows  Official reference
+OpenAI      52    developers.openai.com/api/docs/pricing
+Anthropic   19    platform.claude.com/docs/en/about-claude/pricing
+Google      34    aistudio.google.com/docs/pricing
+Alibaba     54    www.alibabacloud.com/help/en/model-studio/model-pricing
+DeepSeek    4     api-docs.deepseek.com/quick_start/pricing/
+Mistral     36    docs.mistral.ai/models
+xAI         8     docs.x.ai/developers/models
+Z.ai        18    docs.z.ai/guides/overview/pricing
+Moonshot    6     platform.kimi.ai/docs/pricing/chat
+OpenRouter  474   openrouter.ai/api/v1/models
+
+Direct routes come from the models.dev API (models.dev; its notice is in ax
+help licenses), which lists the models it labels as text-output, legacy
+entries included. Three more published IDs are added: Claude Mythos 5.2, Qwen4
+Max and the mistral-large-4-0 spelling of Mistral Large 4. OpenRouter rows
+come from its own model API.
+
+694 rows have both base rates. Three direct entries have no rate and eight
+OpenRouter entries have a variable route price. The three Antigravity Gemini
+Flash effort slugs are harness selections with no price row. Your own
+endpoints, local hardware, subscriptions and contract prices are not in the
+data.
+
+A cost estimate covers uncached text at the route's base rate. Cache writes,
+context tiers, tool charges, service levels, regions and peak periods are in
+each row's source terms; ax usage applies the ones it models (ax help usage).
+
+# Refreshing
+
+  ax models refresh --evidence prices
+  ax models refresh --evidence scores
+  ax models list --provider openai --json
+
+Each fetches the sources, validates the whole result with the reader ax
+itself uses, and writes prices.json or scores.json to the evidence directory
+of the ax cache (ax paths shows it). The price refresh reads models.dev
+(models.dev/api.json) and OpenRouter (openrouter.ai/api/v1/models). The score
+refresh replaces the Epoch observations from its archive
+(epoch.ai/data/benchmark_data.zip) and keeps the curated measurements of the
+other publishers.
+
+ax uses a refreshed file when it validates, is newer by its newest as_of date,
+and covers the built-in routes for prices or models for scores. ax marks prices
+for IDs dropped by a refresh as archived and keeps their last built-in rates
+for estimates and historical usage. A cache that fails these checks produces
+a warning on standard error and ax uses the built-in data.
+
+ax models list reads the public text-model catalog for a route, including
+entries with no fixed rate and harness selections. Use --route openrouter for
+routed IDs and --json for release and source metadata when available. Plans and
+the model matrix can resolve new IDs and published family releases after a
+price refresh. Archived IDs are unavailable on the route that dropped them.
+Check account availability with an account inventory.
+
+For an account's OpenAI-compatible or Ollama inventory, use:
+
+  ax models refresh --endpoint URL --account SCOPE --provider NAME
+  ax models list --endpoint URL --account SCOPE --provider NAME
+
+Use --api ollama for Ollama with a custom provider name. For an endpoint that
+requires a bearer token use --token-env NAME with an explicit --endpoint.
+Account listings load from the cache and preserve the endpoint's IDs.
+
+models.stale_after (default 720h) is how old the newest as_of date may be
+before ax warns on standard error and raises the data-stale notification. 0s
+turns the warning off.
+
+To reproduce a snapshot, give the price refresh --as-of YYYY-MM-DD,
+--models-file and --router-file, and the score refresh --archive. The inputs
+archived for 2026-11-17 have these SHA-256 digests:
+
+models.dev JSON
+  152e5625c5a807eb0a7f2517f277f6b7eda66ca5ba1ac773acdc7e488d54cfd0
+OpenRouter JSON
+  83d388568f533df2141895478785e417baca86d07e0075975c00decd290278f1
+Epoch AI ZIP
+  3bd9505012d9f55a20f1d46e994db46a0e122f8f29696d73c38eca59cfd363b1
+
+# What is derived and what is curated
+
+Prices, scores, the ladder, the model families, the role defaults and the
+default efforts are derived from the data.
+
+Families. A family rule matches a provider's prefix, an optional version, the
+family's own variant name and a release tail. A different variant, such as
+glm-5v-turbo, never joins the family; the next release does. Every current,
+priced direct model is reachable as family@latest, and a test keeps it so.
+
+Role defaults. For each provider and role ax scores the provider's
+selectable families (no previews, no account-gated models) on the benchmark
+the role's work maps to: the Coding Agent Index for builder, fixer, reviewer
+and integrator; AutomationBench for orchestrator and coordinator;
+Terminal-Bench-Science for researcher. Coding roles also use Epoch SWE-bench
+Verified and researchers use Epoch GPQA Diamond when the alternative has
+newer observations for at least two families or supplies missing coverage.
+Dates come from the benchmark run when available, otherwise the snapshot.
+If neither benchmark covers two families, ax uses the Intelligence Index.
+Orchestrator,
+reviewer and integrator take the best score. Builder, fixer, coordinator and
+researcher take the best score among families whose measured cost per task is
+at most twice the cheapest; a tie goes to the cheaper family, then to the
+name.
+
+Default efforts. The lowest tested effort whose score is within one point of
+the family's best, when at least two efforts were tested on that benchmark.
+
+Where the evidence covers fewer than two families, a curated table answers
+for the model and the effort. ax models matrix --explain shows the basis of
+every choice: "evidence: METRIC" or "curated". A reviewer is not forced to
+differ from the builder; set a model for the role to make it independent.
+
+Role defaults read benchmark scores. Explicit model selections read the
+model inventory. ax help and ax hook run load neither dataset.
+
+# Suggestions
+
+ax suggest -- TASK, and the plan views, compare the task text with the model
+and effort in use, from a small built-in table that loads no model data.
+Signals match whole words or phrases. Hard work below high effort, or on a
+small tier, gets a higher setting; a small edit above medium effort, or on a
+top tier, gets a lighter one. An effort is suggested only when the model
+supports that level. suggest.show = off removes suggestions, plan shows them
+in plan output, and all also sends them through hooks and notifications.
+Exported prompts never carry them, because they would cost model tokens for
+no gain.
+
+Not verified: Haiku 5.5, Terra 6.1, Kimi K3.1 Pro and Gemini 3.5 Flash Lite
+use their family's effort mapping, which is inferred rather than read from
+provider documentation.

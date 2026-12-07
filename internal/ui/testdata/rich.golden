@@ -1,0 +1,12 @@
+[0;1mSettings[0m
+[0;32m✓   [0m  hooks installed
+[0;33m!   [0m  model data is old
+[0;91m✗   [0m  check failed
+[0;2mmode[0m     auto
+[0;2municode[0m  on
+[0;1;2mRole[0m      [0;1;2mModel[0m          [0;1;2mNote[0m
+[0;2m──────────────────────────────────────────────────[0m
+builder   gpt-6.2-sol    a very long note that wi…
+reviewer  claude-opus-5  short
+a → b — c
+[0;2mdone[0m

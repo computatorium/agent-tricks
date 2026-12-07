@@ -1,0 +1,218 @@
+# Research and its sources
+
+ax research answers a question from public sources and saves the result as a
+brief: the question, each query, numbered sources, passages you read and
+notes that cite them.
+
+  ax research "Great Barier Reef"
+  ax research --source papers -- "urban rainfall flooding"
+  ax research --query "incremental parsing" -- "Which parser fits a 16 ms
+      frame budget?"
+  ax research read latest 1 --match "incremental"
+  ax research follow latest --source github -- "incremental parser benchmarks"
+  ax research note latest --kind next --cite 1 -- "Measure edit latency."
+  ax research find latest -- "rainfal"
+  ax research show latest --format latex > brief.tex
+  ax plan _ bootstrap --research latest -- "Prototype the selected parser"
+
+- A search asks sources concurrently and shows which have answered. With
+  results from multiple indexes or a close Wikipedia title match, automatic
+  searches can return a partial list after about two seconds. The brief lists
+  slow, down or paused sources. Topic specialists join the first search. If
+  nothing is found, ax tries other sources in the selected groups.
+- Every result shows its source, date and how it was retrieved: api, page
+  (a search engine's results page) or cache.
+- Every index sees the search terms. --query sets them apart from the
+  question, so project constraints stay in the brief and out of the query.
+- Results are leads. read opens the original (HTML, a repository README,
+  plain text, or a PDF when pdftotext is installed) and saves a short passage
+  with its URL and location; an arXiv abstract used instead is labeled. Cite
+  a passage in a note with --cite N, or --cite URL for a source you found
+  yourself.
+- --extract reads the top result of a search within five seconds; if the site
+  declines or is slow, the brief keeps the results and records the gap.
+- find searches a saved brief offline, tolerating prefixes, accents and
+  common typos. list and show work offline too. Markdown, LaTeX and JSON
+  exports carry the same evidence.
+- Search APIs: info.arxiv.org/help/api/user-manual.html,
+  help.openalex.org/api/filtering/, docs.github.com/en/rest/search/search.
+- Results favor topical matches and recent dates, with a preference for 2010
+  onward; older foundations stay eligible. --since and --until are inclusive;
+  a record dated only by year qualifies when the whole year fits. Dates are a
+  paper's submission or publication and a repository's last push.
+
+# Research teams
+
+  ax research --agents 3 --host codex -- "Which parser fits our editor?"
+  ax run .x3 research --research latest --read-only -- "Compare parser designs"
+
+A team is one lead and N researchers; choose models and efforts with --model
+researcher=ID and --effort researcher=LEVEL. ax does the public searches and
+reads outside the read-only harness sessions: each researcher gets the
+evidence of a distinct query and may propose one follow-up, which ax checks,
+deduplicates and reads; the lead receives the findings, gaps and new passages
+and saves a cited synthesis in the brief. When a request has no identifiable
+subject, the lead asks one clarifying question before anything is searched.
+
+The workflow follows three studies: underspecified requests reduced task
+fulfillment across research agents (Wen et al., arxiv.org/abs/2610.39413);
+giving writers the source text and asking them to keep qualifiers reduced
+overstated claims (Singha Roy et al., arxiv.org/abs/2610.35793); and bounded
+worker briefs with coordinator verification (Wu et al.,
+arxiv.org/abs/2611.17041).
+
+# How a search chooses
+
+Reference works and the open web are always searched. The question adds more:
+a word such as "library" or "implement" adds code, packages and discussion;
+"paper", "study" or "evidence" papers; "rfc" or "protocol" standards and
+documentation; "news" or "latest" news; "law" or "regulation" government
+and data. The brief says which groups were chosen and why, in one line. A
+question with no cue gets reference, web and papers.
+
+Each source has its own deadline, a few seconds plus the spacing it asks for.
+Results are ranked by how well they match the question, then by date, and
+one work found through several sources (a DOI, an arXiv number or the same
+address) is listed once.
+
+# Choosing sources
+
+--source NAME               one source, such as wikipedia or crossref
+--source GROUP              every source of a group: reference, papers, code,
+                            packages, standards, docs, web, news, discussion,
+                            government, data (group:web when a source has the
+                            same name, as web does)
+--source general            reference, code, standards, government and web
+--source all                every source that may run
+--source wikipedia,tavily   named sources, a group, or both
+ax research sources [--json]
+                            every source by group: method, when it is
+                            searched, whether research.scrape lets it run,
+                            and any pause
+
+{{research-sources}}
+
+# Search engines' results pages
+
+Some engines have no free API. ax can read their public results page, under
+research.scrape (off, open or all; default open):
+
+off     no results page is read
+open    only engines whose own rules permit automated reading of the results
+        path
+all     every engine that returned readable results, the large commercial
+        engines included
+
+Within reason: one request per engine per query, spaced at least several
+seconds apart across processes; no second page and no retry. A refusal or a
+challenge (HTTP 403, 429 or 503, a CAPTCHA or consent page, a page that needs
+JavaScript, an empty shell) pauses that engine for an hour, doubling to a day
+at most, and is shown as that engine's reason; it is never read as "no
+results". ax never solves a challenge, logs in, keeps cookies, uses a proxy or
+changes its identity: every request carries the one user agent
+"Mozilla/5.0 (compatible; ax-research/VERSION)", and an engine that refuses it
+stays refused. Requests go to public addresses only and carry no credentials.
+ax research sources shows each engine's pause.
+
+# Source notes: general
+
+wikipedia   DBpedia Lookup matches English Wikipedia titles, aliases and
+            abstracts, misspellings included. Results link to the article and
+            carry a credited excerpt when there is one. DBpedia gives no
+            date, so a strict date window excludes these.
+            www.dbpedia.org/resources/lookup/, www.dbpedia.org/about/
+tavily      General web search through Tavily's free, rate-limited keyless
+            endpoint. ax saves titles, URLs and dates. When TAVILY_API_KEY is
+            set, automatic and grouped searches skip the keyless endpoint.
+            docs.tavily.com/documentation/keyless,
+            help.tavily.com/articles/1612400809-storing-caching-retaining-output
+govuk       Official UK services, guidance, policy and statistics, dated by
+            public update. Passages credit GOV.UK under the Open Government
+            Licence where it applies. www.gov.uk/help/terms-conditions,
+            docs.publishing.service.gov.uk/repos/search-api/using-the-search-api.html
+loc         Publicly accessible books and historical publications of the US
+            Library of Congress. --source loc alone allows 30 seconds for the
+            library's crawl delay; mixed searches keep the usual 12 seconds.
+            www.loc.gov/apis/json-and-yaml/,
+            www.loc.gov/apis/json-and-yaml/working-within-limits/
+harvard     HOLLIS bibliographic records, credited to Harvard Library, OCLC
+            and the Library of Congress; requests at least one second apart.
+            library.harvard.edu/services-tools/harvard-library-datasets,
+            harvardwiki.atlassian.net/wiki/spaces/LibraryStaffDoc/pages/43287734/LibraryCloud+APIs
+wellcome    Online Wellcome Collection works; ax saves factual catalog
+            fields. developers.wellcomecollection.org/docs/catalogue
+github      Public repositories, by upstream URL and last push. read opens
+            the README and keeps its file and blob reference.
+            docs.github.com/en/rest/search/search,
+            docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms
+ietf        Specifications and Internet-Drafts, dated by record update.
+            datatracker.ietf.org/api/,
+            trustee.ietf.org/documents/trust-legal-provisions/
+
+To read a passage directly from a Wikipedia article, set AX_WIKIMEDIA_CONTACT
+to a public contact URL or email you control; the reader sends it in its user
+agent, as the Wikimedia policies ask
+(wikitech.wikimedia.org/wiki/Robot_policy,
+foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy).
+
+# Source notes: scholarly
+
+arxiv       Versioned papers and preprints; at least three seconds between
+            API requests. info.arxiv.org/help/api/tou.html
+crossref    Posted works such as working papers and preprints; bibliographic
+            fields only. www.crossref.org/documentation/retrieve-metadata/
+datacite    CC0 records for datasets, software and repository deposits,
+            Zenodo included.
+            support.datacite.org/docs/harvesting-datacite-doi-metadata
+europepmc   Open-access biomedical literature: metadata and an open full-text
+            URL. europepmc.org/RestfulWebService, europepmc.org/Copyright
+
+# Sources you must name
+
+These are searched only when named in --source, never by default, in a group
+or as a fallback.
+
+openalex, preprints
+            Open-access works or preprints across repositories.
+            help.openalex.org/api/, help.openalex.org/access/overview/
+semantic    OpenAlex embeddings find papers of similar meaning; the query can
+            be a short description. Keyless calls draw on a shared free
+            allowance. help.openalex.org/api/semantic-search/,
+            help.openalex.org/access/example-costs/
+tavily-account
+            Spends your Tavily credits; needs TAVILY_API_KEY.
+            docs.tavily.com/documentation/api-reference/endpoint/search
+mwmbl       An independent web index for noncommercial research, under CC
+            BY-NC-SA 4.0. Anonymous use is limited to one request a second
+            and 1,000 a month per address; ax counts its own requests.
+            developer.mwmbl.org/, developer.mwmbl.org/terms/
+mojeek      Needs MOJEEK_API_KEY, and AX_MOJEEK_STORAGE_RIGHTS=1 once you have
+            checked that your plan allows storing results indefinitely.
+            www.mojeek.com/services/search/web-search-api/,
+            www.mojeek.com/about/legal/api-terms.html
+web         A SearXNG instance you choose: set AX_SEARXNG_URL to a public
+            HTTPS instance that permits JSON API use and saving results, and
+            optionally AX_SEARXNG_ENGINES. Its terms and its upstream
+            engines' terms apply. docs.searxng.org/dev/search_api.html
+
+Each source's own terms govern what you may do with a result: publisher
+rights, per-item rights statements, article and repository licenses.
+
+# Rules the reader follows
+
+- It identifies itself as ax-research, checks robots rules on ordinary
+  websites, and respects crawl delays, rate limits and publishers' Content
+  Signals for AI input and retention (www.rfc-editor.org/rfc/rfc9309,
+  developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/#content-use-signal).
+  A login, payment, rate-limit or bot wall stops the read; try another public
+  original.
+- Crawl delays are capped at one minute and Retry-After waits at 24 hours.
+  Pacing for each site is shared between ax processes through a lock file in
+  the cache; if the lock cannot be taken, the request fails with the reason.
+- The web source is a JSON API you configured, so ax paces it but does not
+  apply the instance's robots rule for /search, which is meant for crawlers.
+  Pages read from that site still obey robots rules.
+- Public metadata is cached as the server's cache headers allow, and a stale
+  result is marked with its retrieval time. Responses from authenticated
+  engines and library catalog payloads are not cached. A result that cannot
+  be cached is noted in the brief and the search continues.

@@ -1,0 +1,89 @@
+# What a plan is
+
+ax plan turns a task and a shape into a plan you can check in ten seconds and
+an agent can follow without guessing. For every assignment it shows who, doing
+what, in which wave, with which model and effort, what it may write and which
+checks gate acceptance. Then come the totals, the estimates and any warnings.
+ax expand prints the same plan as a prompt for the current thread and ax run
+carries it out. --json carries everything.
+
+# Shapes
+
+  .x2      the current agent plus two delegates
+  2x5      two leads with five workers each
+  2x_x5    two leads, no middle layer, five workers each
+
+A shape is up to three counts joined by x. "." or "_" stands for one lead or
+none. Spaces are ignored and x may be upper case. A malformed shape is a usage
+error that shows valid examples and the nearest repair.
+
+# Leads that do different work
+
+Name one workflow per lead, separated by commas, in order:
+
+  ax plan 2x5 review,build -- "Add source spans"
+
+The first lead and its five agents review, the second builds. Roles, models,
+efforts, write scopes and checks follow each lead's own workflow. One
+workflow applies to every lead. A count that does not match the number of
+leads is a usage error.
+
+A plus sign makes a lead start after the previous one finishes, so a review
+can read what the builders made:
+
+  ax plan 2x5 build+review -- "Add source spans"
+
+The waves show the order and the review lead lists what it follows.
+
+# No shape given
+
+  ax plan -- "Rename the config loader"
+
+ax recommends a shape and workflow from the task text and the project (size,
+languages, whether it is a Git repository, whether checks exist), says why in
+a line or two and prints the command that accepts it.
+
+# Warnings
+
+Before anything runs, the plan lists what would stop it, each with its fix, in
+the output and in --json (readiness):
+
+  not_git       the directory is not a git repository, so writers cannot be
+                isolated: git init, or --project DIR
+  host_model    the harness cannot select a model per session
+  host_effort   the harness cannot select a reasoning effort
+  parallel      the plan needs more live sessions than max_parallel: the
+                warning names the smallest --max-parallel that works
+  usage_limit   the estimate is more than what local data says is left in the
+                account's current limit window; it names the reset time and
+                what fits (fewer agents, a lower effort, a later start)
+
+Harness capabilities come from ax help hosts. The usage check reads local
+observations offline. When a provider has one subscription, a supported
+forecast for its five-hour or weekly limit can warn that the window may run
+out during the estimated run. Inspect the readings with ax usage plans
+--offline. No data means no warning.
+ax expand and ax run stop on a parallel limit that is too low.
+
+# Estimates
+
+Tokens, cost and time are estimates, marked as such. Defaults come from one
+table of tokens per role at medium effort, scaled by effort, priced from the
+model price data. Time adds the slowest assignment of each wave, so a lower
+--max-parallel lengthens it. Repairs and re-reviews are listed apart and left
+out of the totals. --input-tokens and --output-tokens (per session) replace the
+defaults.
+
+# Continuing an interrupted plan
+
+Every plan that ax runs or exports is saved as a run with the state of each
+assignment (pending, running, done, failed, skipped).
+
+  ax run ...          a stopped run continues with: ax resume RUN. Finished
+                      assignments are kept; the rest start again as fresh
+                      sessions, because ax cannot continue a harness session.
+  ax expand ... --existing-session
+                      the lead executes the plan and reports as it goes:
+    ax progress RUN ASSIGNMENT running --session ID
+    ax progress RUN ASSIGNMENT done
+    ax progress RUN               what is left and which sessions to continue
