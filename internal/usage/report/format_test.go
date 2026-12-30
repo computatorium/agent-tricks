@@ -279,3 +279,22 @@ func TestOptionsTable(t *testing.T) {
 		t.Errorf("allowance = %q", got)
 	}
 }
+
+func TestCostCoverageSeparatesUnknownFreeAndPartial(t *testing.T) {
+	for _, tt := range []struct {
+		row  usage.Row
+		want string
+	}{
+		{usage.Row{Priced: usage.PricedNone, Requests: 2, UnpricedRequests: 2}, "—"},
+		{usage.Row{Priced: usage.PricedExact, Requests: 1}, Money(0)},
+		{usage.Row{Priced: usage.PricedRecorded, Requests: 3, Cost: 4, UnpricedRequests: 1}, Money(4) + " known"},
+		{usage.Row{Priced: usage.PricedApprox, Requests: 1, Cost: 4}, "≈" + Money(4)},
+	} {
+		if got := RowCost(tt.row, true); got != tt.want {
+			t.Errorf("cost for %+v = %q, want %q", tt.row, got, tt.want)
+		}
+		if usageOf(tt.row).UnpricedRequests != tt.row.UnpricedRequests {
+			t.Errorf("JSON lost unpriced requests: %+v", tt.row)
+		}
+	}
+}

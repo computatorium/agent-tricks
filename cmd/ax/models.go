@@ -10,6 +10,7 @@ import (
 	"agenttricks/internal/dirs"
 	"agenttricks/internal/failure"
 	"agenttricks/internal/notify"
+	"agenttricks/internal/planning"
 	"agenttricks/internal/ratings"
 	"agenttricks/internal/settings"
 )
@@ -29,14 +30,13 @@ func (a app) inventory() (catalog.InventorySource, string, error) {
 }
 func (a app) inventoryModels() ([]catalog.Model, error) {
 	if !a.usesInventory() {
-		return ratings.ResolutionModels("")
+		return planning.Models(catalog.InventorySource{})
 	}
-	src, dir, err := a.inventory()
+	src, _, err := a.inventory()
 	if err != nil {
 		return nil, err
 	}
-	inv, err := catalog.Load(dir, src)
-	return inv.Models, err
+	return planning.Models(src)
 }
 
 func (a app) models(ctx context.Context) error {

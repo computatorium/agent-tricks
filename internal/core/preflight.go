@@ -59,13 +59,7 @@ func Preflight(p Plan, f Facts, est Estimates) []Warning {
 }
 
 func writesFiles(p Plan) bool {
-	for _, a := range append([]Assignment{p.Root}, p.Nodes...) {
-		switch a.Role {
-		case "builder", "fixer", "integrator":
-			return true
-		}
-	}
-	return false
+	return p.Root.MayWrite() || slices.ContainsFunc(p.Nodes, Assignment.MayWrite)
 }
 
 func hostFindings(p Plan, f Facts) []Warning {

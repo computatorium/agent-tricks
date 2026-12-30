@@ -48,15 +48,15 @@ func (f *fakeAccounts) Status(string) ([]login.HarnessStatus, error) {
 		Current: &login.Choice{Account: choice.Account, Source: login.SourceGlobal}}}, nil
 }
 
-func (f *fakeAccounts) Use(_ context.Context, harness, name string, scope login.Scope) (login.Used, error) {
+func (f *fakeAccounts) UseForLaunch(_ context.Context, expected login.Account) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.used = append(f.used, harness+"/"+name+"/"+string(scope))
+	f.used = append(f.used, expected.Harness+"/"+expected.ID+"/global")
 	if f.useErr != nil {
-		return login.Used{}, f.useErr
+		return f.useErr
 	}
-	f.current = name
-	return login.Used{Scope: scope}, nil
+	f.current = expected.ID
+	return nil
 }
 
 func (f *fakeAccounts) calls() []string {
@@ -68,12 +68,11 @@ func (f *fakeAccounts) calls() []string {
 // fakeRegistry is the registry usage reads: the default directory and work.
 type fakeRegistry struct{ home string }
 
-func (r fakeRegistry) UsageDirs() (map[string][]string, error) {
-	return map[string][]string{"claude": {filepath.Join(r.home, "work")}}, nil
-}
-
-func (r fakeRegistry) Nicknames() (map[string]string, error) {
-	return map[string]string{filepath.Join(r.home, "work"): "work", filepath.Join(r.home, ".claude"): "default"}, nil
+func (r fakeRegistry) UsageAccounts() ([]login.Account, error) {
+	return []login.Account{
+		{Harness: "claude", ID: "work", Nickname: "work", Dir: filepath.Join(r.home, "work")},
+		{Harness: "claude", ID: login.DefaultID, Nickname: login.DefaultID, Dir: filepath.Join(r.home, ".claude")},
+	}, nil
 }
 
 // accountsDash starts the dashboard on the accounts screen with two Claude
@@ -164,7 +163,7 @@ func TestAnOverriddenChoiceIsSaidSo(t *testing.T) {
 		{Account: login.Account{Harness: "claude", ID: "default", Nickname: "default"}},
 		{Account: login.Account{Harness: "claude", ID: "work", Nickname: "work"}}},
 		Current: &login.Choice{Account: login.Account{Harness: "claude", ID: "default", Nickname: "default"}, Source: login.SourceShell}}}
-	a := usage.Account{Harness: "claude", Nickname: "work"}
+	a := usage.Account{Harness: "claude", Nickname: "work", LoginID: "work"}
 	listed, _, _ := view.find(a)
 	got := switched(nil, view, a, listed)
 	if !strings.Contains(got, "default is used here: set for this shell") {
@@ -177,7 +176,7 @@ func TestAnOverriddenChoiceIsSaidSo(t *testing.T) {
 
 func TestAccountDetailShowsDirectoryLoginAndSelection(t *testing.T) {
 	s := rowsSnapshot()
-	s.Accounts[0].Nickname, s.Accounts[0].Harness = "work", "claude"
+	s.Accounts[0].Nickname, s.Accounts[0].Harness, s.Accounts[0].LoginID = "work", "claude", "work"
 	view := loginView{{Harness: "claude", Accounts: []login.Listed{
 		{Account: login.Account{Harness: "claude", ID: "default", Nickname: "default"}, Login: login.LoginSignedIn},
 		{Account: login.Account{Harness: "claude", ID: "work", Nickname: "work", Dir: "/home/me/.claude-work"}, Login: login.LoginSignedIn, Selected: true, Everywhere: true}},
@@ -202,7 +201,7 @@ func TestAccountDetailShowsDirectoryLoginAndSelection(t *testing.T) {
 
 func TestUsedByColumnAppearsOnlyOnceAccountsAreManaged(t *testing.T) {
 	s := rowsSnapshot()
-	s.Accounts[0].Nickname, s.Accounts[0].Harness = "work", "claude"
+	s.Accounts[0].Nickname, s.Accounts[0].Harness, s.Accounts[0].LoginID = "work", "claude", "work"
 	managed := loginView{{Harness: "claude", Accounts: []login.Listed{
 		{Account: login.Account{Harness: "claude", ID: "default", Nickname: "default"}},
 		{Account: login.Account{Harness: "claude", ID: "work", Nickname: "work"}, Selected: true, Everywhere: true}}}}
@@ -329,4 +328,37 @@ func TestTerminalDoesNotSwitchMachineLoginForNewLaunches(t *testing.T) {
 		!strings.Contains(m.status, "ax account use agy work") || m.using || len(accounts.calls()) > 0 {
 		t.Fatalf("slot-only action status = %q, switching = %v, calls = %v", m.status, m.using, accounts.calls())
 	}
+}
+
+func TestDashboardReloadsAccountSourcesOnlyWhenNeeded(t *testing.T) {
+	m := webTestHandler(t).m
+	accounts := &fakeAccounts{home: t.TempDir(), current: login.DefaultID}
+	m.o.Accounts = accounts
+	check := func(want bool) {
+		t.Helper()
+		m.readLogins()
+		m.applyPosted()
+		select {
+		case <-m.reconf:
+			if !want {
+				t.Fatal("unnecessary rescan of account directories")
+			}
+		default:
+			if want {
+				t.Fatal("changed directories did not request a rescan")
+			}
+		}
+	}
+	check(false)
+	accounts.current = "work"
+	check(false)
+	accounts.home = t.TempDir()
+	check(true)
+	check(false)
+	m.loginsSeen[0].Accounts[1].Nickname = "renamed"
+	check(true)
+	m.loginsSeen[0].Accounts = m.loginsSeen[0].Accounts[:1]
+	check(true)
+	m.o.Accounts = noAccounts{}
+	check(true)
 }

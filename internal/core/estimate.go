@@ -1,5 +1,14 @@
 package core
 
+import (
+	_ "embed"
+	"fmt"
+	"sync"
+
+	"agenttricks/internal/bundle"
+	"agenttricks/internal/catalog"
+)
+
 // Rate is a price in USD per million tokens.
 type Rate struct{ InputPerM, OutputPerM float64 }
 
@@ -7,47 +16,64 @@ type Rate struct{ InputPerM, OutputPerM float64 }
 type PriceFn func(route, modelID string) (rate Rate, ok bool)
 
 // Tokens is a count of input and output tokens.
-type Tokens struct{ Input, Output int }
-
-type roleTokens struct{ input, output int }
-
-// roleDefaults are tokens per session by role at medium effort: workers read
-// and write most, owners mostly read reports.
-var roleDefaults = map[string]roleTokens{
-	"orchestrator": {120_000, 15_000},
-	"coordinator":  {100_000, 12_000},
-	"builder":      {250_000, 40_000},
-	"fixer":        {150_000, 25_000},
-	"integrator":   {200_000, 25_000},
-	"reviewer":     {150_000, 15_000},
-	"researcher":   {120_000, 12_000},
+type Tokens struct {
+	Input  int `json:"input"`
+	Output int `json:"output"`
 }
 
-var fallbackTokens = roleTokens{150_000, 20_000}
+//go:embed estimates.json
+var estimateData []byte
 
-// effortOutputPercent scales output (which carries reasoning) by effort.
-var effortOutputPercent = map[string]int{
-	"minimal": 60, "low": 70, "medium": 100, "high": 150, "xhigh": 220, "max": 260,
+type assumptions struct {
+	Sessions map[string]Tokens `json:"session_tokens"`
+	Fallback Tokens            `json:"fallback_tokens"`
+	Speed    Tokens            `json:"tokens_per_second"`
+	Percent  map[string]int    `json:"output_percent"`
 }
 
-// The token rates estimate time spent generating output and reading input.
-const (
-	outputTokensPerSecond = 50
-	inputTokensPerSecond  = 4_000
-	perMillion            = 1_000_000
-)
+var defaults = sync.OnceValues(func() (assumptions, error) {
+	var a assumptions
+	if err := bundle.Decode("planning estimates", estimateData, &a); err != nil {
+		return a, err
+	}
+	return a, a.validate()
+})
+
+func (a assumptions) validate() error {
+	valid := func(t Tokens) bool { return t.Input > 0 && t.Output > 0 }
+	if !valid(a.Speed) || !valid(a.Fallback) || len(a.Sessions) != len(catalog.Roles()) {
+		return fmt.Errorf("invalid planning speed or session defaults")
+	}
+	for _, role := range catalog.Roles() {
+		if !valid(a.Sessions[role]) {
+			return fmt.Errorf("invalid session estimate for %s", role)
+		}
+	}
+	for _, effort := range catalog.EffortNames() {
+		if a.Percent[effort] <= 0 {
+			return fmt.Errorf("invalid output estimate for %s effort", effort)
+		}
+	}
+	return nil
+}
+
+const perMillion = 1_000_000
 
 // EstimatePlan predicts tokens, cost and time per assignment and in total. A
 // wave takes as long as its slowest assignment and waves follow each other, so
 // the parallel limit shows through the plan's waves. The root works alongside
 // every wave, and the estimate adds its own time once. Conditional sessions
 // (repairs and re-reviews) have separate token totals.
-func EstimatePlan(p Plan, price PriceFn, override *Tokens) Estimates {
+func EstimatePlan(p Plan, price PriceFn, override *Tokens) (Estimates, error) {
+	model, err := defaults()
+	if err != nil {
+		return Estimates{}, err
+	}
 	est := Estimates{Estimated: true, Overridden: override != nil}
 	waveTime := make(map[int]int)
 	var total float64
 	for _, a := range append([]Assignment{p.Root}, p.Nodes...) {
-		item := estimateAssignment(a, price, override)
+		item := model.assignment(a, price, override)
 		est.Assignments = append(est.Assignments, item)
 		if a.Conditional {
 			est.ConditionalInputTokens += item.InputTokens
@@ -73,13 +99,13 @@ func EstimatePlan(p Plan, price PriceFn, override *Tokens) Estimates {
 	if est.Unpriced == 0 {
 		est.CostUSD = &total
 	}
-	return est
+	return est, nil
 }
 
-func estimateAssignment(a Assignment, price PriceFn, override *Tokens) AssignmentEstimate {
-	t := assignmentTokens(a, override)
+func (s assumptions) assignment(a Assignment, price PriceFn, override *Tokens) AssignmentEstimate {
+	t := s.tokens(a, override)
 	item := AssignmentEstimate{ID: a.ID, InputTokens: t.Input, OutputTokens: t.Output,
-		Seconds: t.Output/outputTokensPerSecond + t.Input/inputTokensPerSecond}
+		Seconds: t.Output/s.Speed.Output + t.Input/s.Speed.Input}
 	if rate, ok := price(a.Model.Route, a.Model.ID); ok {
 		cost := float64(t.Input)*rate.InputPerM/perMillion + float64(t.Output)*rate.OutputPerM/perMillion
 		item.CostUSD = &cost
@@ -87,17 +113,17 @@ func estimateAssignment(a Assignment, price PriceFn, override *Tokens) Assignmen
 	return item
 }
 
-func assignmentTokens(a Assignment, override *Tokens) Tokens {
+func (s assumptions) tokens(a Assignment, override *Tokens) Tokens {
 	if override != nil {
 		return *override
 	}
-	base, ok := roleDefaults[a.Role]
+	base, ok := s.Sessions[a.Role]
 	if !ok {
-		base = fallbackTokens
+		base = s.Fallback
 	}
-	percent, ok := effortOutputPercent[a.Model.Effort]
+	percent, ok := s.Percent[a.Model.Effort]
 	if !ok {
-		percent = 100
+		percent = s.Percent[string(catalog.EffortMedium)]
 	}
-	return Tokens{Input: base.input, Output: base.output * percent / 100}
+	return Tokens{Input: base.Input, Output: base.Output * percent / 100}
 }

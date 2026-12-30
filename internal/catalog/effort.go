@@ -47,3 +47,35 @@ func (e Effort) Rank() int {
 // paramReasoningEffort is the request parameter name used by endpoints that
 // take a reasoning effort; seed data and inventory merging share it.
 const paramReasoningEffort = "reasoning_effort"
+
+// ApplyPublishedEfforts uses the feed's supported levels with the family's
+// known request parameter. Never infer levels from the name of a new model
+// or replace a harness-specific mapping for an existing model.
+func (m *Model) ApplyPublishedEfforts(levels []string) {
+	if len(levels) == 0 {
+		return
+	}
+	m.Provider = providerID(m.Provider)
+	parameter := ""
+	for _, known := range catalogData().models {
+		if known.Provider != m.Provider {
+			continue
+		}
+		if known.ID == m.ID || known.OpenRouterID == m.ID {
+			return
+		}
+		if m.Family != "" && known.Family == m.Family {
+			parameter = known.EffortParameter
+		}
+	}
+	if m.Route == "openrouter" {
+		parameter = "reasoning.effort"
+	}
+	switch parameter {
+	case "", "model", "thinking.type", "enable_thinking":
+		return
+	}
+	if efforts := inventoryEfforts(levels); len(efforts) > 0 {
+		m.Efforts, m.EffortParameter = efforts, parameter
+	}
+}

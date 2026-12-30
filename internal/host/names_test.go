@@ -61,7 +61,10 @@ func TestNoCodeOutsideAdaptersBranchesOnAHarnessName(t *testing.T) {
 	}
 }
 
-func TestModelDefaultsComeFromTheAdapterTable(t *testing.T) {
+func TestBundledModelDefaults(t *testing.T) {
+	if _, err := modelDefaults(); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		harness, effort string
 		heavy, budget   bool

@@ -136,8 +136,8 @@ func TestJoinedErrorsAreEachReported(t *testing.T) {
 }
 
 func TestNearest(t *testing.T) {
-	names := []string{"plan", "research", "reset", "run"}
-	for word, want := range map[string]string{"pln": "plan", "reserch": "research", " PLAN ": "plan", "res": "research", "zzzzzz": "", "": ""} {
+	names := []string{"plan", "resume", "reset", "run"}
+	for word, want := range map[string]string{"pln": "plan", "resum": "resume", " PLAN ": "plan", "res": "resume", "zzzzzz": "", "": ""} {
 		if got := Nearest(word, names); got != want {
 			t.Errorf("Nearest(%q) = %q, want %q", word, got, want)
 		}

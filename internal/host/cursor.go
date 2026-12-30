@@ -39,7 +39,6 @@ func cursorAdapter() adapter {
 		},
 		locate:   locateCursorCLI,
 		desktop:  locateCursorDesktop,
-		models:   roleModels{fixedEffort: true},
 		build:    cursorInvocation,
 		restrict: restrictCursor,
 		skillDir: func(home string) string {

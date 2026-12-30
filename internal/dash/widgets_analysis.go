@@ -85,7 +85,7 @@ func modelAnalysisRow(id WidgetID, name string, r usage.Row) (WidgetRow, bool) {
 			return row, false
 		}
 		priced := r.Requests - r.UnpricedRequests
-		row.Value, row.Unit, row.Detail = r.Cost/float64(priced), unitMoney, requests+" · "+report.Money(r.Cost)+" usage value"
+		row.Value, row.Unit, row.Detail = r.CostPerRequest(), unitMoney, requests+" · "+report.Money(r.Cost)+" usage value"
 		if r.UnpricedRequests > 0 {
 			row.Detail = report.Count(priced) + " of " + requests + " priced"
 		}
@@ -111,7 +111,7 @@ func surfacesWidget(s usage.Snapshot) WidgetData {
 	}
 	data := WidgetData{}
 	for key, r := range s.Stats.Harnesses {
-		data.Rows = append(data.Rows, WidgetRow{Label: report.HarnessName(s, key.Harness) + " · " + string(key.Surface), Detail: report.Tokens(r.Tokens()) + " tokens · " + report.Money(r.Cost) + " usage value", Value: float64(r.Requests), Unit: report.Plural(r.Requests, "request")})
+		data.Rows = append(data.Rows, WidgetRow{Label: report.HarnessName(s, key.Harness) + " · " + string(key.Surface), Detail: report.Tokens(r.Tokens()) + " tokens · " + report.RowCost(r, true) + " usage value", Value: float64(r.Requests), Unit: report.Plural(r.Requests, "request")})
 	}
 	data.Rows = rankedRows(data.Rows)
 	return data
@@ -131,7 +131,7 @@ func intensityWidget(s usage.Snapshot) WidgetData {
 		if !r.First.IsZero() && r.Last.After(r.First) {
 			detail += " · " + report.Span(r.Last.Sub(r.First)) + " span"
 		}
-		data.Rows = append(data.Rows, WidgetRow{Target: widgetTarget(usage.DimSession, r.ID), Label: report.ProjectName(r.Project), Detail: detail, Value: float64(r.Requests), Unit: report.Plural(r.Requests, "request")})
+		data.Rows = append(data.Rows, WidgetRow{Target: widgetTarget(usage.DimSession, sessionValue(r)), Label: report.ProjectName(r.Project), Detail: detail, Value: float64(r.Requests), Unit: report.Plural(r.Requests, "request")})
 	}
 	data.Rows = rankedRows(data.Rows)
 	return data

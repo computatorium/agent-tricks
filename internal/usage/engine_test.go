@@ -315,3 +315,38 @@ func TestFactsStaleFollowsTheSetting(t *testing.T) {
 		t.Error("without a setting facts are never stale")
 	}
 }
+
+type loginLimits struct {
+	*fakeEvents
+	hits []LimitHit
+}
+
+func (f loginLimits) LimitHits() []LimitHit { return f.hits }
+
+func TestPlanInputsResolveRejectionsLikeRequests(t *testing.T) {
+	original := []LimitHit{
+		{Provider: "anthropic", Harness: "claude", Root: "/work"},
+		{Provider: "anthropic", Harness: "claude", Root: "/other"},
+		{Provider: "anthropic", Harness: "claude", Root: "/work", Account: "given"},
+	}
+	var resolved []LimitHit
+	fx := newFixture(t, func(opts *EngineOptions) {
+		opts.Events = loginLimits{opts.Events.(*fakeEvents), original}
+		opts.Plans = func(in PlanInput) []Plan { resolved = in.Hits; return nil }
+	})
+	fx.engine.Snapshot(Filter{})
+	if len(resolved) != 3 || resolved[0].Account != "anthropic/work" || resolved[1].Account != "" || resolved[2].Account != "given" || original[0].Account != "" {
+		t.Fatalf("resolved %+v, source %+v", resolved, original)
+	}
+}
+
+func TestTeamWindowsReusePlanAnalysisWithoutPricingAReport(t *testing.T) {
+	fx := newFixture(t, nil)
+	if len(fx.engine.Plans()) != 1 || fx.pricer.costs.Load() != 0 {
+		t.Fatal("reading plan windows priced the usage report")
+	}
+	fx.engine.Snapshot(Filter{})
+	if len(fx.engine.Plans()) != 1 || fx.plans != 1 {
+		t.Errorf("plan analysis ran %d times", fx.plans)
+	}
+}

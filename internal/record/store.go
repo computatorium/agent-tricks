@@ -16,7 +16,6 @@ import (
 	"agenttricks/internal/catalog"
 	"agenttricks/internal/dirs"
 	"agenttricks/internal/filelock"
-	"agenttricks/internal/research"
 )
 
 type Binding struct {
@@ -52,21 +51,13 @@ type Snapshot struct {
 type State struct {
 	// Project is the resolved project path, so a reader of every project's
 	// state, which is keyed only by a hash, can say where a run lives.
-	Project  string           `json:",omitempty"`
-	Research []research.Brief `json:",omitempty"`
+	Project string `json:",omitempty"`
+	// Keep older project data intact when updating an unrelated run.
+	Legacy   json.RawMessage `json:"Research,omitempty"`
 	Contexts []Context
 	Goal     Goal
 	Runs     []Run
 	Archives []Snapshot
-}
-
-func (st *State) ResearchBrief(id string) (*research.Brief, error) {
-	for i, b := range slices.Backward(st.Research) {
-		if id == b.ID || id == "latest" {
-			return &st.Research[i], nil
-		}
-	}
-	return nil, fmt.Errorf("unknown project research brief %q", id)
 }
 
 type Store struct{ Dir, Project string }

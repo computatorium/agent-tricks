@@ -34,14 +34,13 @@ type activityDocument struct {
 	Sessions []report.WorkRow `json:"sessions"`
 	Runs     []activity.Run   `json:"runs"`
 	Awake    awake.State      `json:"awake"`
-	Briefs   []activity.Brief `json:"briefs"`
 	Hooks    []string         `json:"hooks"`
 	Notes    []string         `json:"notes,omitempty"`
 }
 
 func newActivityDocument(w activity.Overview, rows []report.WorkRow) activityDocument {
 	return activityDocument{At: w.At, Sessions: orEmpty(rows), Runs: orEmpty(w.Runs), Awake: w.Awake,
-		Briefs: orEmpty(w.Briefs), Hooks: orEmpty(w.Hooks), Notes: w.Notes}
+		Hooks: orEmpty(w.Hooks), Notes: w.Notes}
 }
 
 // orEmpty keeps a JSON list a list when there is nothing in it.

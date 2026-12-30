@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 func windows(used float64) []usage.Window {

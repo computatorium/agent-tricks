@@ -80,7 +80,7 @@ type Row struct {
 	Subscription float64 `json:"subscription_value"` // the part of Cost covered by a plan: API-price value
 
 	Requests         int       `json:"requests"`
-	UnpricedRequests int       `json:"-"` // pricing coverage for total and model rows
+	UnpricedRequests int       `json:"unpriced_requests,omitempty"` // requests excluded from cost and mean price
 	SubagentRequests int       `json:"subagent_requests"`
 	SubagentCost     float64   `json:"subagent_cost"`
 	MaxContext       int64     `json:"max_context"`
@@ -88,18 +88,18 @@ type Row struct {
 	Last             time.Time `json:"-"`
 
 	Provider string `json:"provider,omitempty"` // for a model, account or session row
-	Priced   Priced `json:"priced,omitempty"`   // for a model row
+	Priced   Priced `json:"priced,omitempty"`   // approximate if any price was approximate
 }
 
 // Tokens is every token in the row.
 func (r Row) Tokens() int64 { return r.Input + r.Output + r.CacheRead + r.CacheWrite }
 
-// CostPerRequest is the mean cost of a request; 0 without requests.
+// CostPerRequest is the mean across requests with a known price.
 func (r Row) CostPerRequest() float64 {
-	if r.Requests == 0 {
-		return 0
+	if n := r.Requests - r.UnpricedRequests; n > 0 {
+		return r.Cost / float64(n)
 	}
-	return r.Cost / float64(r.Requests)
+	return 0
 }
 
 // MeanContext is the mean prompt size; 0 without requests.
@@ -138,13 +138,14 @@ func (k HarnessKey) String() string { return k.Harness + "/" + string(k.Surface)
 // SessionRow is one session's totals.
 type SessionRow struct {
 	Row
-	ID      string
-	Harness string
-	Surface Surface
-	Account string
-	Project string
-	Model   string // the model with the highest cost in the session
-	First   time.Time
+	ID       string
+	Harness  string
+	Surface  Surface
+	Account  string
+	Project  string
+	Model    string // the model with the highest cost in the session
+	First    time.Time
+	SharedID bool // another harness logged a session with the same ID
 }
 
 // Stats is the statistics for one filter at one moment. Totals and breakdowns
@@ -154,26 +155,29 @@ type Stats struct {
 	Range Range
 	Now   time.Time
 
-	Total     Row
-	Models    map[string]Row
-	Providers map[string]Row
-	Accounts  map[string]Row // by Account.Key; "" collects requests with no known account
-	Harnesses map[HarnessKey]Row
-	Projects  map[string]Row
-	Sessions  []SessionRow // highest cost first
+	Total       Row
+	Models      map[string]Row
+	modelSplits map[string]map[string]Row // only when different providers use the same name
+	Providers   map[string]Row
+	Accounts    map[string]Row // by Account.Key; "" collects requests with no known account
+	Unassigned  map[string]Row // usage without an account, by provider
+	Harnesses   map[HarnessKey]Row
+	Projects    map[string]Row
+	Sessions    []SessionRow // highest cost first
 
-	SessionCount   int
-	UnpricedTokens int64
-	Previous       float64   // spend in the same span one range-length earlier
-	Series         []float64 // spend per bucket across the range
-	SeriesStart    time.Time // beginning of the first trend bucket
-	SeriesWidth    time.Duration
-	SeriesLabel    string
-	Minutes        [60]int64 // tokens in each of the last 60 minutes, oldest first
-	Burn           float64   // dollars per hour, from the last 15 minutes
-	Rate           float64   // tokens per minute, over the last 5 minutes
-	Active         int       // sessions with a request in the last 5 minutes
-	Last           time.Time // newest event of any age
+	SessionCount    int
+	UnpricedTokens  int64
+	PreviousPartial bool      // some requests in the comparison period were unpriced
+	Previous        float64   // spend in the same span one range-length earlier
+	Series          []float64 // spend per bucket across the range
+	SeriesStart     time.Time // beginning of the first trend bucket
+	SeriesWidth     time.Duration
+	SeriesLabel     string
+	Minutes         [60]int64 // tokens in each of the last 60 minutes, oldest first
+	Burn            float64   // dollars per hour, from the last 15 minutes
+	Rate            float64   // tokens per minute, over the last 5 minutes
+	Active          int       // sessions with a request in the last 5 minutes
+	Last            time.Time // newest event of any age
 }
 
 // TopProvider is the provider with the highest spend, ties to the most
@@ -193,7 +197,7 @@ func (s Stats) TopProvider() string {
 // Change is spend relative to the previous period (0.25 is a quarter more).
 // ok is false when there is nothing to compare.
 func (s Stats) Change() (change float64, ok bool) {
-	if s.Previous <= 0 {
+	if s.Previous <= 0 || s.PreviousPartial || s.Total.UnpricedRequests > 0 {
 		return 0, false
 	}
 	return s.Total.Cost/s.Previous - 1, true

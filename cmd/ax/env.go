@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 
+	"agenttricks/internal/core"
 	"agenttricks/internal/host"
 	"agenttricks/internal/settings"
 	"agenttricks/internal/ui"
@@ -12,17 +13,21 @@ import (
 // env is what a table command receives. Settings load on first use so that
 // fast paths such as ax hook pay only for what they read.
 type env struct {
-	out, log io.Writer
-	ui       *ui.Printer // standard output
-	errUI    *ui.Printer // standard error; progress and notes that are not results
-	table    []*command
-	cmd      *command // the command being run
-	prefix   []string // shared flags that preceded the command
-	dir      string   // project directory
-	host     string   // --host, else the harness ax is running inside, else ""
-	profile  string
-	cwd      string
-	cfg      *settings.Config
+	out, log       io.Writer
+	ui             *ui.Printer // standard output
+	errUI          *ui.Printer // standard error; progress and notes that are not results
+	table          []*command
+	cmd            *command // the command being run
+	prefix         []string // shared flags that preceded the command
+	dir            string   // project directory
+	host           string   // --host, else the harness ax is running inside, else ""
+	profile        string
+	cwd            string
+	cfg            *settings.Config
+	workflow       string
+	userOnly       bool
+	job            *core.Request
+	recommendation *core.Recommendation
 }
 
 func newEnv(prefix []string, out, log io.Writer) (*env, error) {
@@ -82,7 +87,13 @@ func (e *env) applyShared(o options) error {
 // config returns the settings for the selected project, profile and harness.
 func (e *env) config() (settings.Config, error) {
 	if e.cfg == nil {
-		cfg, err := settings.LoadFor(e.dir, e.profile, "", e.host)
+		var cfg settings.Config
+		var err error
+		if e.userOnly {
+			cfg, err = settings.LoadUser(e.profile, e.workflow, e.host)
+		} else {
+			cfg, err = settings.LoadFor(e.dir, e.profile, e.workflow, e.host)
+		}
 		if err != nil {
 			return settings.Config{}, err
 		}

@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"agenttricks/internal/failure"
-	"agenttricks/internal/login"
 	"agenttricks/internal/settings"
 	"agenttricks/internal/tips"
 	"agenttricks/internal/usage"
@@ -47,7 +46,14 @@ func (m *model) webSettings() []webSetting {
 	var out []webSetting
 	for _, row := range settingRows() {
 		if spec := row.spec; webEditable(spec.Name) {
-			out = append(out, webSetting{spec, spec.Category, m.cfg.Option(spec.Name)})
+			value := m.cfg.Option(spec.Name)
+			if spec.Name == "dash.screen" {
+				spec.Default = string(screenAgents)
+				if m.cfg.UsesDefault(spec.Name) {
+					value = spec.Default
+				}
+			}
+			out = append(out, webSetting{spec, spec.Category, value})
 		}
 	}
 	return out
@@ -64,6 +70,10 @@ func (h *webHandler) serveWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if r.URL.Path == "/api/team" {
+		h.serveTeam(w, r)
+		return
+	}
 	status, err := h.applyWrite(r)
 	if err != nil {
 		code := http.StatusInternalServerError
@@ -114,11 +124,11 @@ func (h *webHandler) applyWrite(r *http.Request) (string, error) {
 		}
 		return h.hideWebTip(ctx, tip.ID)
 	case "/api/accounts":
-		var account struct{ Value string }
+		var account struct{ Value, ID string }
 		if err := readWebJSON(r.Body, &account); err != nil {
 			return "", err
 		}
-		return h.switchWebAccount(ctx, account.Value)
+		return h.switchWebAccount(ctx, account.Value, account.ID)
 	default:
 		return "", failure.New("send dashboard change", "the request is unavailable").Misuse()
 	}
@@ -224,9 +234,10 @@ func (h *webHandler) hideWebTip(ctx context.Context, id string) (string, error) 
 	return h.saveWebSetting(ctx, webSettingEdit{"usage.tips.hidden", strings.Join(hidden, ",")})
 }
 
-func (h *webHandler) switchWebAccount(ctx context.Context, value string) (string, error) {
+func (h *webHandler) switchWebAccount(ctx context.Context, value, id string) (string, error) {
 	m := h.m
-	current, err := m.o.Accounts.Status("")
+	accounts := m.o.accounts()
+	current, err := accounts.Status("")
 	if err != nil {
 		return "", failure.During("read managed accounts", err)
 	}
@@ -237,11 +248,14 @@ func (h *webHandler) switchWebAccount(ctx context.Context, value string) (string
 	if err != nil {
 		return "", err
 	}
-	if _, err := m.o.Accounts.Use(ctx, a.Harness, listed.ID, login.ScopeGlobal); err != nil {
+	if id != listed.ID {
+		return "", failure.New("switch account", "the selected login has changed").Misuse().WithHint("reopen Accounts and choose the login again")
+	}
+	if err := accounts.UseForLaunch(ctx, listed.Account); err != nil {
 		return "", failure.During("switch account for new launches", err)
 	}
 	m.requestRefresh()
-	current, err = m.o.Accounts.Status("")
+	current, err = accounts.Status("")
 	if err != nil {
 		return switched(nil, nil, a, listed), nil // the switch succeeded; a refresh will read the status again
 	}

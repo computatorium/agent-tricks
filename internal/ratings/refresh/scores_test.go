@@ -114,12 +114,16 @@ func scoreFixtureArchive(t *testing.T, runs string) []byte {
 	}
 	write("model_metadata.csv", "\ufeffmodel_version,display_name,model_group\nalpha,Edition,GPT-6.2 Astra\nbeta,Edition,GPT-6.2 Astra\n")
 	const benchmarkHeader = "Model version,Organization,mean_score,stderr,Started at,id\n"
-	for _, benchmark := range epochBenchmarks {
+	list, err := epochBenchmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, benchmark := range list {
 		data := benchmarkHeader
-		if benchmark.file == "gpqa_diamond" {
+		if benchmark.File == "gpqa_diamond" {
 			data += runs
 		}
-		write(benchmark.file+".csv", data)
+		write(benchmark.File+".csv", data)
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)

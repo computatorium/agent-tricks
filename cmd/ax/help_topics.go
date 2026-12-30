@@ -3,13 +3,11 @@ package main
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"agenttricks/internal/dash"
 	"agenttricks/internal/guide"
 	"agenttricks/internal/host"
 	"agenttricks/internal/ratings"
-	"agenttricks/internal/research"
 	"agenttricks/internal/settings"
 	"agenttricks/internal/tips"
 	"agenttricks/internal/tui"
@@ -22,10 +20,18 @@ var reference = map[string]func(e *env){
 	"capability-matrix": capabilityMatrix,
 	"account-harnesses": accountHarnesses,
 	"settings":          settingReference,
-	"commands":          func(e *env) { commandReference(e.ui, e.table) },
-	"research-sources":  researchSourceReference,
-	"dashboard":         dashboardReference,
-	"usage-tips":        tipReference,
+	"guides": func(e *env) {
+		var rows [][]string
+		for _, topic := range guide.Topics() {
+			if topic.Name != "guides" {
+				rows = append(rows, []string{topic.Name, topic.Summary})
+			}
+		}
+		e.ui.Table(nil, rows)
+	},
+	"commands":   func(e *env) { commandReference(e.ui, e.table) },
+	"dashboard":  dashboardReference,
+	"usage-tips": tipReference,
 	"models-dev-license": func(e *env) {
 		for line := range strings.SplitSeq(strings.TrimRight(ratings.DataLicense(), "\n"), "\n") {
 			e.ui.Line("%s", line)
@@ -141,20 +147,6 @@ func commandsIn(table []*command, group category) []*command {
 		}
 	}
 	return rows
-}
-
-// researchSourceReference renders every research source by group from the registry.
-func researchSourceReference(e *env) {
-	p := e.ui
-	group := ""
-	for _, row := range research.Catalog(research.ScrapeAll, time.Time{}) {
-		if row.Group != group {
-			group = row.Group
-			p.Line("")
-			p.Heading(group)
-		}
-		p.Paragraph(fmt.Sprintf("  %-14s %-5s %-9s ", row.Name, row.Method, row.Availability), strings.Repeat(" ", 32), row.Description)
-	}
 }
 
 // dashboardReference renders the dashboard's screens, keys and filter terms

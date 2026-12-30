@@ -100,24 +100,6 @@ async function resolveAlias(pi: ExtensionAPI, binary: string, cwd: string, args:
 	return expanded.length > 0 ? expanded : undefined;
 }
 
-function isResearchCommand(input: string): boolean {
-	const rest = input.slice("research".length).trimStart();
-	const verb = rest.match(/^\S+/)?.[0] ?? "";
-	const afterVerb = rest.slice(verb.length).trimStart();
-	const option = /^(?:--?(?:[A-Za-z][\w-]*)(?:[=\s]|$)|--(?:\s|$))/;
-	if (option.test(rest) || verb === "search") return true;
-	if (verb === "list" || verb === "sources") return afterVerb === "" || option.test(afterVerb);
-	if (!["follow", "read", "note", "show"].includes(verb)) return false;
-	if (option.test(afterVerb)) return true;
-	try {
-		const [id, first, second] = commandArgs(afterVerb);
-		const next = verb === "read" && /^\d+$/.test(first ?? "") ? second : first;
-		return /^(?:latest|[a-f0-9]{24})$/.test(id) && (next === undefined || next.startsWith("-"));
-	} catch {
-		return false;
-	}
-}
-
 function positionalIndex(args: string[], start = 1): number {
 	for (let i = start; i < args.length && args[i] !== "--"; i++) {
 		if (["--host", "--project", "--profile"].includes(args[i])) i++;
@@ -133,7 +115,7 @@ function hostArgs(args: string[], model?: string, effort?: string): string[] {
 	const verb = args[verbIndex];
 	const promptRead = action === "prompt" && ["list", "show", "diff"].includes(verb ?? "list");
 	const commandRun = action === "command" && verb === "run";
-	if (!plan && action !== "run" && action !== "research" && !promptRead && !commandRun) return args;
+	if (!plan && action !== "run" && !promptRead && !commandRun) return args;
 	const programIndex = commandRun ? positionalIndex(args, verbIndex + 1) : -1;
 	const options = programIndex >= 0 ? args.slice(0, programIndex) : beforeTask(args);
 	const find = (flag: string) => optionIndex(options, flag);
@@ -234,23 +216,18 @@ export default function (pi: ExtensionAPI) {
 	const binary = axBinary();
 	registerHooks(pi, binary);
 	pi.registerCommand("ax", {
-		description: "Research a question, plan, export, or run a workflow with ax",
+		description: "Plan, export or run an agent team with ax",
 		handler: async (input, ctx) => {
 			const text = input.trimStart();
 			const first = text.match(/^\S+/)?.[0] ?? "";
 			try {
-				// A freeform research question needs this conversation, including contractions and newlines.
-				const researchTask = first === "research" && !isResearchCommand(text);
-				if (researchTask) {
-					pi.sendUserMessage("/skill:ax " + text, { expandPromptTemplates: true, deliverAs: "followUp" });
-					return;
-				}
 				if (!commands) {
 					const result = await pi.exec(binary, ["help", "--json"], { cwd: ctx.cwd });
 					if (result.code !== 0) throw new Error(terminalText(result.stderr) || "Cannot read ax commands. Check PATH or AX_BIN.");
-					const names: unknown = JSON.parse(result.stdout);
-					if (!Array.isArray(names) || !names.every((name) => typeof name === "string"))
-						throw new Error("Update ax and reload its Pi integration.");
+					const entries: unknown = JSON.parse(result.stdout);
+					if (!Array.isArray(entries)) throw new Error("Cannot read the ax command list.");
+					const names = entries.map(entry => typeof entry === "string" ? entry : entry?.name);
+					if (!names.every(name => typeof name === "string")) throw new Error("Cannot read an ax command name.");
 					commands = new Set(names);
 				}
 				const local = !first || commands.has(first) || isShape(first) || first.startsWith("-");

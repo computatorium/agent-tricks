@@ -1,6 +1,11 @@
 package usage
 
-import "time"
+import (
+	"strings"
+	"time"
+
+	"agenttricks/internal/provider"
+)
 
 // Window is one limit window of an account as last seen.
 type Window struct {
@@ -59,6 +64,7 @@ type Reading struct {
 // Account is one login or API key ax can see. Several accounts may share a
 // provider: more than one config directory, key or organization.
 type Account struct {
+	LoginID  string      `json:"-"` // immutable registry ID scoped to Harness, never a nickname
 	Key      string      // stable ID used by Event.Account and filters, such as anthropic/max-1a2b; never derived from a secret's bytes in a reversible way
 	Provider string      // provider ID
 	Kind     AccountKind // subscription or api
@@ -74,8 +80,10 @@ type Account struct {
 // parentheses, as in "work (a@x.com)", or whichever of the two exists.
 func (a Account) Display() string {
 	switch {
-	case a.Nickname == "" || a.Nickname == a.Label:
+	case a.Nickname == "":
 		return a.Label
+	case strings.EqualFold(a.Nickname, a.Label):
+		return a.Nickname
 	case a.Label == "":
 		return a.Nickname
 	}
@@ -103,16 +111,14 @@ type LimitHit struct {
 	Time     time.Time
 	Provider string
 	Account  string
+	Harness  string
+	Root     string
 	Kind     string // the limit as the harness names it, such as five_hour
 	Minutes  int    // the window's length when Kind is recognised; WeekMinutes otherwise
 	Resets   time.Time
 }
 
-// Citation records where a fact was checked and when.
-type Citation struct {
-	URL     string // the official page, or "local files" when the fact comes from inspecting a tool's own files
-	Checked string // YYYY-MM-DD
-}
+type Citation = provider.Citation
 
 // HarnessStatus is what ax can read from one harness.
 type HarnessStatus struct {
@@ -129,25 +135,8 @@ type HarnessStatus struct {
 	Sources   []Citation
 }
 
-// Tier is one tier of a provider's subscription.
-type Tier struct {
-	Key       string  // what the harness calls it on disk; "" when unknown
-	Name      string  // as the provider writes it
-	Price     float64 // dollars per month in the US, billed monthly
-	Weekly    float64 // weekly allowance as a multiple of the smallest paid tier; 0 when unpublished
-	FiveHour  bool    // a five-hour limit applies as well as the weekly one
-	APICredit float64 // dollars of API credit included each month
-}
-
-// PlanCatalog is a provider's subscription tiers as published.
-type PlanCatalog struct {
-	Provider string
-	Name     string // the product, such as Claude or ChatGPT
-	Harness  string // the harness whose usage counts against it
-	Tiers    []Tier
-	Notes    []string
-	Sources  []Citation
-}
+type Tier = provider.Tier
+type PlanCatalog = provider.PlanCatalog
 
 // TierOption is another tier of the same provider compared with the current one.
 type TierOption struct {

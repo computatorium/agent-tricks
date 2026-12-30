@@ -94,10 +94,6 @@ func renderTable(p Plan, compact bool) string {
 	if r := p.Recommended; r != nil {
 		fmt.Fprintf(&b, "Recommended  %s %s: %s\nAccept  %s\n", displayText(r.Shape), displayText(r.Workflow), displayText(r.Reason), displayText(r.Accept))
 	}
-	if p.Research != "" {
-		title, _, _ := strings.Cut(p.Research, "\n")
-		fmt.Fprintf(&b, "Research  %s\n", displayText(title))
-	}
 	for _, check := range p.Checks {
 		fmt.Fprintf(&b, "Check  %s\n", displayText(check))
 	}
@@ -388,11 +384,6 @@ func renderPrompt(p Plan) string {
 		b.WriteByte('\n')
 	}
 	writePromptAssignments(&b, p)
-	if p.Research != "" {
-		b.WriteString("\n## Research evidence\n\n")
-		writeParagraph(&b, p.direction("frame.research-evidence"))
-		b.WriteString(p.Research)
-	}
 	b.WriteString("\n## Task\n\n")
 	b.WriteString(p.Task)
 	if !strings.HasSuffix(p.Task, "\n") {

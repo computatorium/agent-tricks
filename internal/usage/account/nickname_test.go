@@ -16,7 +16,7 @@ func TestLinkedDirectoryIsTheSameAccountAndCarriesItsNickname(t *testing.T) {
 	}
 	work := filepath.Join(h.home, "work")
 	h.opts.ExtraDirs = map[string][]string{"claude": {filepath.Join(h.home, "alias"), work}}
-	h.opts.Nicknames = map[string]string{work: "work"}
+	h.opts.Logins = map[Directory]Login{{"claude", work}: {ID: "unchanging", Nickname: "work"}}
 	accounts := h.tracker().Accounts()
 	if len(accounts) != 2 {
 		t.Fatalf("accounts = %v, want the default and work once each", keys(accounts))
@@ -25,6 +25,9 @@ func TestLinkedDirectoryIsTheSameAccountAndCarriesItsNickname(t *testing.T) {
 		want := ""
 		if account.Label == "w@example.test" {
 			want = "work"
+			if account.LoginID != "unchanging" {
+				t.Errorf("missing registry id: %+v", account)
+			}
 		}
 		if account.Nickname != want {
 			t.Errorf("account %q has nickname %q, want %q", account.Label, account.Nickname, want)

@@ -30,8 +30,9 @@ func Accounts(s usage.Snapshot, logins []login.HarnessStatus) []Account {
 		}
 	}
 	for _, a := range s.Accounts {
-		if inScope(s, a) {
-			accounts = append(accounts, described(withPlanReading(a, plans[a.Key]), logins))
+		item := described(withPlanReading(a, plans[a.Key]), logins)
+		if inScope(s, item.Account) {
+			accounts = append(accounts, item)
 		}
 	}
 	for _, h := range logins {
@@ -40,12 +41,12 @@ func Accounts(s usage.Snapshot, logins []login.HarnessStatus) []Account {
 				continue
 			}
 			if slices.ContainsFunc(s.Accounts, func(a usage.Account) bool {
-				return sameLogin(a, h, listed)
+				return SameLogin(a, h, listed)
 			}) {
 				continue
 			}
 			a := usage.Account{Key: "login:" + h.Harness + "/" + listed.ID, Harness: h.Harness,
-				Label: listed.Label, Nickname: listed.Nickname}
+				Label: listed.Label, Nickname: listed.Nickname, LoginID: listed.ID}
 			if inScope(s, a) {
 				accounts = append(accounts, Account{Account: a, Managed: true, Listed: listed, Status: h, RegistryOnly: true})
 			}
@@ -84,7 +85,8 @@ func withPlanReading(a usage.Account, plan usage.Plan) usage.Account {
 func described(a usage.Account, logins []login.HarnessStatus) Account {
 	for _, h := range logins {
 		for _, listed := range h.Accounts {
-			if sameLogin(a, h, listed) {
+			if SameLogin(a, h, listed) {
+				a.Nickname = listed.Nickname
 				return Account{Account: a, Managed: true, Listed: listed, Status: h}
 			}
 		}
@@ -92,8 +94,9 @@ func described(a usage.Account, logins []login.HarnessStatus) Account {
 	return Account{Account: a}
 }
 
-func sameLogin(a usage.Account, h login.HarnessStatus, listed login.Listed) bool {
-	return a.Harness == h.Harness && a.Nickname != "" && strings.EqualFold(a.Nickname, listed.Nickname)
+// SameLogin never treats the current nickname as a stable identity.
+func SameLogin(a usage.Account, h login.HarnessStatus, listed login.Listed) bool {
+	return a.Harness == h.Harness && a.LoginID != "" && a.LoginID == listed.ID
 }
 
 func inScope(s usage.Snapshot, a usage.Account) bool {

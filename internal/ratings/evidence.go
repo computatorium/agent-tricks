@@ -16,7 +16,7 @@ import (
 
 // Dir is where refreshed evidence lives: AX_CACHE_DIR/evidence, else the user
 // cache directory's ax/evidence. A file there is used instead of the copy
-// built into the binary only when it is newer and passes the dataset's
+// built into the binary when it is at least as recent and passes the dataset's
 // coverage check. It returns "" when no cache directory can be found.
 func Dir() string {
 	dir, err := dirs.CacheOf(dirs.Evidence)
@@ -27,7 +27,7 @@ func Dir() string {
 }
 
 // readRefreshed returns the cached copy of an evidence file only when it is
-// valid, newer than the embedded copy and passes the dataset's coverage check.
+// valid, at least as recent as the embedded copy and passes the coverage check.
 // An unusable cache is reported once on standard error. A missing cache is silent.
 func readRefreshed[T any](name string, parse func([]byte) ([]T, error), embedded []byte, date func(T) string, accept func([]T, []T) ([]T, string)) ([]T, bool) {
 	dir := Dir()
@@ -63,8 +63,10 @@ func acceptedSnapshot[T any](data []byte, parse func([]byte) ([]T, error), embed
 		return rows, ""
 	}
 	cacheDate, baseDate := newestOf(rows, date), newestOf(base, date)
-	if !cacheDate.After(baseDate) {
-		return nil, "is not newer than the built-in data (" + cacheDate.Format(time.DateOnly) + " vs " + baseDate.Format(time.DateOnly) + ")"
+	// Feeds publish a calendar date. Same-day corrections must be usable
+	// without assigning them a fictitious future date.
+	if cacheDate.Before(baseDate) {
+		return nil, "predates the built-in data (" + cacheDate.Format(time.DateOnly) + " vs " + baseDate.Format(time.DateOnly) + ")"
 	}
 	return accept(rows, base)
 }

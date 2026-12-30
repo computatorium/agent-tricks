@@ -69,7 +69,7 @@ func workflowEvidence(name string) (taskEvidence, bool) {
 		return taskEvidence{"AutomationBench", "tool-use proxy for coordinating work"}, true
 	case "data", "extract":
 		return taskEvidence{"Terminal-Bench-Science 0.1", "scientific terminal task proxy for working with data"}, true
-	case "research", "researcher", "science":
+	case "science":
 		return taskEvidence{"Terminal-Bench-Science 0.1", "scientific terminal tasks"}, true
 	case "grading", "grade", "critic", "critique", "critical-grading", "expert-grading", "critical-expert-grading", "expert", "grade-critical", "explore", "reasoning", "design", "architecture", "planning", "plan", "general":
 		return taskEvidence{generalIndex, "general reasoning proxy for the requested workflow"}, true

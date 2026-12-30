@@ -43,8 +43,8 @@ func TestTipLinesKeepTheCommandVisible(t *testing.T) {
 func TestWorkLinesHaveEverySectionAndTheNextCommands(t *testing.T) {
 	theme := tui.DefaultTheme()
 	text := strings.Join(plainOf(workOf(theme, rowsSnapshot(), sampleOverview(), 100)), "\n")
-	for _, want := range []string{"Now", "Sessions", "ax runs", "Keep-awake", "Research", "1 working", "1 waiting", "ax resume r1", "ax resume r2",
-		"fix the build", "ax awake on", "how do caches bill?"} {
+	for _, want := range []string{"Now", "Sessions", "ax runs", "Keep-awake", "1 working", "1 waiting", "ax resume r1", "ax resume r2",
+		"fix the build", "ax awake on"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the agents screen lacks %q:\n%s", want, text)
 		}
@@ -56,7 +56,7 @@ func TestWorkLinesHaveEverySectionAndTheNextCommands(t *testing.T) {
 
 func TestWorkLinesEmptyStatesNameTheCommand(t *testing.T) {
 	text := strings.Join(plainOf(workOf(tui.DefaultTheme(), rowsSnapshot(), activity.Overview{Loaded: true}, 100)), "\n")
-	for _, want := range []string{"ax hook on", "ax plan TASK", "ax awake on", "ax research QUESTION"} {
+	for _, want := range []string{"ax hook on", "ax plan TASK", "ax awake on"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("an empty agents screen lacks %q:\n%s", want, text)
 		}

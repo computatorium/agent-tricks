@@ -2,21 +2,6 @@ package main
 
 import "agenttricks/internal/enum"
 
-// researchFormat is a --format value of ax research.
-type researchFormat string
-
-const (
-	researchMarkdown researchFormat = "markdown"
-	researchMD       researchFormat = "md"
-	researchLaTeX    researchFormat = "latex"
-	researchTeX      researchFormat = "tex"
-	researchJSON     researchFormat = "json"
-)
-
-func researchFormats() []researchFormat {
-	return []researchFormat{researchMarkdown, researchMD, researchLaTeX, researchTeX, researchJSON}
-}
-
 // matrixFormat is a --format value of ax models matrix.
 type matrixFormat string
 
@@ -27,11 +12,6 @@ const (
 )
 
 func matrixFormats() []matrixFormat { return []matrixFormat{matrixText, matrixMarkdown, matrixJSON} }
-
-// parseResearchFormat accepts any case and surrounding space, like every enum.
-func parseResearchFormat(text string) (researchFormat, error) {
-	return enum.Parse("research format", text, researchFormats())
-}
 
 func parseMatrixFormat(text string) (matrixFormat, error) {
 	return enum.Parse("models matrix format", text, matrixFormats())

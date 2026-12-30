@@ -143,6 +143,9 @@ func (d document) layers(profile, workflow string) (configLayers, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", source, err)
 		}
+		if retiredKey(key) {
+			continue
+		}
 		if !kindAllowed(key, item.kind) {
 			return nil, fmt.Errorf("%s: %s requires a %s", source, key, kindName(key))
 		}
@@ -159,6 +162,14 @@ func (d document) layers(profile, workflow string) (configLayers, error) {
 		groups[group] = append(groups[group], setting{key, item.value, source})
 	}
 	return groups, nil
+}
+
+// Ignore retired keys only when loading an existing file. New writes still
+// go through the current registry.
+func retiredKey(key string) bool {
+	return key == "research.scrape" || strings.HasPrefix(key, "role.researcher.") ||
+		key == "feature.research" || strings.HasPrefix(key, "feature.research.") ||
+		key == "feature.workflow.research" || key == "feature.role.researcher"
 }
 
 func classify(path []string, profile string) (configGroup, []string, error) {

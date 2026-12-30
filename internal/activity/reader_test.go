@@ -12,7 +12,6 @@ import (
 	"agenttricks/internal/awake"
 	"agenttricks/internal/dirs"
 	"agenttricks/internal/record"
-	"agenttricks/internal/research"
 )
 
 var epoch = time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
@@ -68,12 +67,9 @@ func (f *fixture) folder(name, dir string) string {
 }
 
 // project writes a state.json for the project and returns its path.
-func (f *fixture) project(name, dir string, runs []record.Run, research ...string) string {
+func (f *fixture) project(name, dir string, runs []record.Run) string {
 	f.t.Helper()
 	st := record.State{Project: dir, Runs: runs}
-	for i := 0; i+1 < len(research); i += 2 {
-		st.Research = append(st.Research, briefOf(research[i], research[i+1]))
-	}
 	data, err := json.Marshal(st)
 	if err != nil {
 		f.t.Fatal(err)
@@ -120,7 +116,7 @@ func TestRunsAcrossProjectsAreReadAndSorted(t *testing.T) {
 		{ID: "old-done", Status: "completed", Started: hoursAgo(10), Host: "claude", Task: "t1"},
 		{ID: "gone", Status: "completed", Started: epoch.Add(-30 * 24 * time.Hour)},
 		{ID: "new-done", Status: "completed", Started: hoursAgo(1)},
-	}, "b1", "what is x?")
+	})
 	f.project("b", b, []record.Run{
 		{ID: "stopped", Status: "stopped", Started: hoursAgo(5), Error: "boom", Plan: planJSON("lead", "w1", "w2"),
 			Progress: map[string]record.Step{"lead": {State: record.StepDone, Updated: hoursAgo(4)}, "w1": {State: record.StepFailed, Updated: hoursAgo(3)}}},
@@ -143,9 +139,6 @@ func TestRunsAcrossProjectsAreReadAndSorted(t *testing.T) {
 	// No process holds the run's lock, so its ax died however fresh the record.
 	if dead := o.Runs[0]; dead.Steps != (Steps{Total: 2, Running: 1}) || dead.Active || dead.Next != "ax resume dead --project "+b {
 		t.Errorf("dead run = %+v", dead)
-	}
-	if len(o.Briefs) != 1 || o.Briefs[0] != (Brief{Project: a, ID: "b1", Question: "what is x?"}) {
-		t.Errorf("briefs = %+v", o.Briefs)
 	}
 	if len(o.Notes) != 1 || !strings.Contains(o.Notes[0], `"failed"`) {
 		t.Errorf("notes = %q", o.Notes)
@@ -225,4 +218,26 @@ func TestRunWordsMatchTheRecord(t *testing.T) {
 	}
 }
 
-func briefOf(id, question string) research.Brief { return research.Brief{ID: id, Question: question} }
+func TestRunAssignmentsFollowWavesWithoutPromptsOrRetiredPlans(t *testing.T) {
+	f := newFixture(t)
+	project := f.dir()
+	f.project("demo", project, []record.Run{
+		{ID: "old", Status: "interrupted", Plan: json.RawMessage(`{"workflow":"research"}`)},
+		{ID: "live", Status: "running", Started: epoch, Plan: json.RawMessage(`{
+		"root":{"id":"root","does":"never-share-this-prompt"},
+		"nodes":[{"id":"reviewer","owner":"root","wave":2,"model":{"id":"example","effort":"high"}},{"id":"builder","wave":1}]
+		}`), Progress: map[string]record.Step{"builder": {State: record.StepDone}, "reviewer": {State: record.StepRunning}}},
+	})
+	o := read(t, f.reader(project))
+	if len(o.Runs) != 1 || o.Runs[0].ID != "live" {
+		t.Fatalf("runs = %+v", o.Runs)
+	}
+	a := o.Runs[0].Assignments
+	if len(a) != 3 || a[0].ID != "root" || a[1].State != stepDone || a[2].ID != "reviewer" || a[2].Model.Effort != "high" || a[2].State != stepRunning {
+		t.Fatalf("assignment order = %+v", a)
+	}
+	data, err := json.Marshal(o)
+	if err != nil || strings.Contains(string(data), "never-share-this-prompt") || strings.Contains(string(data), "reviewer") {
+		t.Fatal("assignment details leaked into summary", err)
+	}
+}

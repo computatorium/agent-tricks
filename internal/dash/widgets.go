@@ -228,6 +228,12 @@ func trendWidget(stats usage.Stats) WidgetData {
 	}
 	series := stats.Series
 	data := WidgetData{SeriesUnit: unitMoney, SeriesLabel: stats.SeriesLabel}
+	if stats.Total.UnpricedRequests > 0 {
+		if stats.Total.Requests == stats.Total.UnpricedRequests {
+			return WidgetData{Empty: "No prices for these requests"}
+		}
+		data.Empty = "Only requests with a price are included."
+	}
 	if stats.SeriesWidth > 0 && !stats.SeriesStart.IsZero() {
 		data.FirstBucket, data.BucketMillis = stats.SeriesStart.UnixMilli(), stats.SeriesWidth.Milliseconds()
 		count := min(len(series), max(0, int(stats.Now.Sub(stats.SeriesStart)/stats.SeriesWidth)+1))

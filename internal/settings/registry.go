@@ -39,7 +39,7 @@ type Spec struct {
 // categories are listed here. Each group lives in its own keys_*.go file so
 // feature owners can add settings without editing a shared list.
 func Specs() []Spec {
-	return slices.Concat(outputKeys, planKeys(), modelKeys, awakeKeys, notifyKeys, hookKeys, resetKeys, usageKeys, accountKeys, researchKeys)
+	return slices.Concat(outputKeys, planKeys(), modelKeys, awakeKeys, notifyKeys, hookKeys, resetKeys, usageKeys, accountKeys)
 }
 
 // Lookup finds a registered setting by name. Families of settings are

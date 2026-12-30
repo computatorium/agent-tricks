@@ -17,40 +17,37 @@ import (
 // while the next release ("gemini-5-carbon", "qwen5-max") still does.
 // major, when set, pins a product line whose number is part of the name
 // (kimi-k3 versus kimi-k2.6): the first token must be it or one of its minors.
-type familyRule struct{ provider, prefix, variant, major, family string }
-
-var familyRules = [...]familyRule{
-	{"anthropic", "claude-", "fable", "", "fable"}, {"anthropic", "claude-", "sonnet", "", "sonnet"}, {"anthropic", "claude-", "opus", "", "opus"},
-	{"anthropic", "claude-", "haiku", "", "haiku"}, {"anthropic", "claude-", "mythos", "", "mythos"},
-	{"google", "gemini-", "carbon", "", "carbon"}, {"google", "gemini-", "argon", "", "argon"}, {"google", "gemini-", "hydrogen", "", "hydrogen"},
-	{"google", "gemini-", "flash-lite", "", "gemini-flash-lite"}, {"google", "gemini-", "flash", "", "gemini-flash"},
-	{"alibaba", "qwen", "max", "", "max"}, {"alibaba", "qwen", "plus", "", "plus"}, {"alibaba", "qwen", "flash", "", "flash"},
-	{"deepseek", "deepseek-", "pro", "", "pro"}, {"deepseek", "deepseek-", "flash", "", "flash"},
-	{"mistral", "mistral-", "large", "", "large"}, {"mistral", "mistral-", "small", "", "small"},
-	{"xai", "grok-", "", "", "grok"},
-	{"zai", "glm-", "flash", "", "glm-flash"}, {"zai", "glm-", "", "", "glm"},
-	{"moonshot", "kimi-", "", "k3", "k3"}, {"moonshot", "kimi-", "pro", "k3", "k3"}, {"moonshot", "kimi-", "", "k2.6", "k2.6"},
+type familyRule struct {
+	provider string
+	Prefix   string `json:"prefix"`
+	Variant  string `json:"variant"`
+	Major    string `json:"major"`
+	Family   string `json:"family"`
 }
 
 var (
 	versionToken = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[vk]?[0-9][0-9.]*$`) })
 	releaseToken = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(?:[0-9]+|preview|latest)$`) })
 	gptRegexp    = sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(`^(?:openai/)?gpt-([0-9]+(?:\.[0-9]+)*)-(astra|sol|luna|terra)(?:-preview)?(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$`)
+		variants := Variants("openai")
+		for i, variant := range variants {
+			variants[i] = regexp.QuoteMeta(variant)
+		}
+		return regexp.MustCompile(`^(?:openai/)?gpt-([0-9]+(?:\.[0-9]+)*)-(` + strings.Join(variants, "|") + `)(?:-preview)?(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$`)
 	})
 )
 
 // matches reports whether id (already without a route prefix) belongs to the rule.
 func (r familyRule) matches(id string) bool {
-	rest, ok := strings.CutPrefix(id, r.prefix)
+	rest, ok := strings.CutPrefix(id, r.Prefix)
 	if !ok {
 		return false
 	}
 	tokens := strings.Split(strings.TrimPrefix(rest, "-"), "-")
 	i := 0
-	if r.major != "" {
+	if r.Major != "" {
 		first := tokens[0]
-		if first != r.major && !strings.HasPrefix(first, r.major+".") {
+		if first != r.Major && !strings.HasPrefix(first, r.Major+".") {
 			return false
 		}
 		i = 1
@@ -70,7 +67,7 @@ func (r familyRule) matches(id string) bool {
 			return false
 		}
 	}
-	return strings.Join(variant, "-") == r.variant
+	return strings.Join(variant, "-") == r.Variant
 }
 
 func compareGPTVersion(a, b string) int {
@@ -95,7 +92,7 @@ func compareGPTVersion(a, b string) int {
 }
 
 func modelFamily(provider, id string) string {
-	for _, m := range seed {
+	for _, m := range catalogData().models {
 		if m.Provider == provider && (m.ID == id || m.OpenRouterID == id) {
 			return m.Family
 		}
@@ -110,9 +107,9 @@ func modelFamily(provider, id string) string {
 			return fields[2]
 		}
 	}
-	for _, rule := range familyRules {
+	for _, rule := range catalogData().rules {
 		if rule.provider == provider && rule.matches(id) {
-			return rule.family
+			return rule.Family
 		}
 	}
 	return ""
@@ -139,12 +136,12 @@ func trackedFamily(provider, name string) bool {
 	if name == "" {
 		return false
 	}
-	for _, rule := range familyRules {
-		if rule.provider == provider && rule.family == name {
+	for _, rule := range catalogData().rules {
+		if rule.provider == provider && rule.Family == name {
 			return true
 		}
 	}
-	for _, model := range seed {
+	for _, model := range catalogData().models {
 		if model.Provider == provider && model.Family == name {
 			return true
 		}
@@ -171,13 +168,13 @@ func (m *Model) normalizeFamily() {
 // a family added to the seed or the rules is known everywhere at once.
 func Families() []string {
 	var names []string
-	for _, m := range seed {
+	for _, m := range catalogData().models {
 		if m.Family != "" {
 			names = append(names, m.Family)
 		}
 	}
-	for _, r := range familyRules {
-		names = append(names, r.family)
+	for _, r := range catalogData().rules {
+		names = append(names, r.Family)
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
@@ -188,12 +185,12 @@ func Families() []string {
 // from them prefers "flash-lite" over "flash".
 func Variants(provider string) []string {
 	var names []string
-	for _, r := range familyRules {
-		if r.provider == provider && r.variant != "" {
-			names = append(names, r.variant)
+	for _, r := range catalogData().rules {
+		if r.provider == provider && r.Variant != "" {
+			names = append(names, r.Variant)
 		}
 	}
-	for _, m := range seed {
+	for _, m := range catalogData().models {
 		if m.Provider == provider && provider == "openai" && m.Family != "" {
 			names = append(names, m.Family)
 		}
@@ -208,7 +205,7 @@ func Variants(provider string) []string {
 // generally available and not a preview. The order is the seed order.
 func Selectable(provider string) []string {
 	var names []string
-	for _, m := range seed {
+	for _, m := range catalogData().models {
 		if m.Provider == provider && m.Family != "" && !m.Restricted && !m.Preview && !slices.Contains(names, m.Family) {
 			names = append(names, m.Family)
 		}
@@ -219,9 +216,9 @@ func Selectable(provider string) []string {
 // FamilyOfAny names the provider and family of a model ID whichever provider
 // it belongs to, or empty strings when the catalog does not track it.
 func FamilyOfAny(id string) (provider, family string) {
-	for _, p := range providers {
-		if f := modelFamily(p.id, id); f != "" {
-			return p.id, f
+	for _, p := range catalogData().Providers {
+		if f := modelFamily(p.ID, id); f != "" {
+			return p.ID, f
 		}
 	}
 	return "", ""
@@ -246,31 +243,10 @@ type Placement struct {
 }
 
 type tierSpec struct {
-	small, top        []string
-	stronger, lighter string
-}
-
-// tierSpecs is the one place a family's size class is written down.
-func tierSpecs(provider string) tierSpec {
-	switch provider {
-	case "anthropic":
-		return tierSpec{[]string{"haiku"}, []string{"opus", "fable", "mythos"}, "opus", "haiku"}
-	case "openai":
-		return tierSpec{[]string{"luna"}, []string{"astra"}, "astra", "luna"}
-	case "google":
-		return tierSpec{[]string{"hydrogen", "gemini-flash", "gemini-flash-lite"}, []string{"carbon"}, "carbon", "hydrogen"}
-	case "alibaba":
-		return tierSpec{[]string{"flash"}, []string{"max"}, "max", "flash"}
-	case "deepseek":
-		return tierSpec{[]string{"flash"}, []string{"pro"}, "pro", "flash"}
-	case "mistral":
-		return tierSpec{[]string{"small"}, []string{"large"}, "large", "small"}
-	case "zai":
-		return tierSpec{[]string{"glm-flash"}, nil, "glm", "glm-flash"}
-	case "moonshot":
-		return tierSpec{[]string{"k2.6"}, []string{"k3"}, "k3", "k2.6"}
-	}
-	return tierSpec{}
+	Small    []string `json:"small"`
+	Top      []string `json:"top"`
+	Stronger string   `json:"stronger"`
+	Lighter  string   `json:"lighter"`
 }
 
 // Place finds a model ID (a bare or route-qualified ID, any release date) in
@@ -281,12 +257,12 @@ func Place(id string) (Placement, bool) {
 	if family == "" {
 		return Placement{}, false
 	}
-	spec := tierSpecs(provider)
-	p := Placement{Provider: provider, Family: family, Tier: TierMid, Stronger: spec.stronger, Lighter: spec.lighter}
+	spec := getProvider(provider).Placement
+	p := Placement{Provider: provider, Family: family, Tier: TierMid, Stronger: spec.Stronger, Lighter: spec.Lighter}
 	switch {
-	case slices.Contains(spec.top, family):
+	case slices.Contains(spec.Top, family):
 		p.Tier = TierTop
-	case slices.Contains(spec.small, family):
+	case slices.Contains(spec.Small, family):
 		p.Tier = TierSmall
 	}
 	return p, true

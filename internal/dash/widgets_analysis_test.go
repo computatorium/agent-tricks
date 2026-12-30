@@ -9,6 +9,7 @@ import (
 	"agenttricks/internal/activity"
 	"agenttricks/internal/dash/layout"
 	"agenttricks/internal/usage"
+	"agenttricks/internal/usage/report"
 )
 
 func TestAnalysisWidgetsUseExistingUsageDimensions(t *testing.T) {
@@ -133,5 +134,25 @@ func TestWidgetQuotaFieldsAndExactDrillKeys(t *testing.T) {
 		if q.Window != "Weekly" || q.Used != .75 || q.Forecast.ProjectedUsed != 1.2 || q.Forecast.Samples != 3 || q.Reading != usage.ReadingStale || !q.Reset.Equal(at) {
 			t.Fatalf("%s: %+v", id, q)
 		}
+	}
+}
+
+func TestTrendAndRankingsDisclosePartialCosts(t *testing.T) {
+	row := usage.Row{Requests: 2, UnpricedRequests: 1, Input: 10, Priced: usage.PricedExact, Cost: 1}
+	stats := usage.Stats{Total: row, Series: []float64{1}, Previous: 2, Providers: map[string]usage.Row{"custom": row}}
+	if d := trendWidget(stats); len(d.Metrics) != 0 || len(d.Series) != 1 || d.Empty == "" {
+		t.Fatalf("partial trend = %+v", d)
+	}
+	if d := rankingWidget(usage.Snapshot{Stats: stats}, report.ByProvider, ""); len(d.Rows) != 1 || !strings.Contains(d.Rows[0].Detail, "1 unpriced request") {
+		t.Fatalf("partial provider = %+v", d)
+	}
+	stats.Total.UnpricedRequests = 2
+	if d := trendWidget(stats); len(d.Series) != 0 || d.Empty == "" {
+		t.Fatalf("unpriced trend = %+v", d)
+	}
+	stats.Total.UnpricedRequests = 0
+	stats.PreviousPartial = true
+	if _, ok := stats.Change(); ok {
+		t.Fatal("compared costs against an incomplete period")
 	}
 }

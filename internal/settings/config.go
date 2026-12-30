@@ -53,7 +53,7 @@ func (c *Config) UseHarness(name string) error {
 func (c *Config) setHarness(name, source string) {
 	c.Harness = name
 	c.Sources["harness"] = source
-	if c.usesDefault("provider") {
+	if c.UsesDefault("provider") {
 		c.Provider = harnessProvider(name)
 		c.Sources["provider"] = c.harnessSource()
 	}
@@ -64,7 +64,8 @@ func (c *Config) setHarness(name, source string) {
 // adapter table knows it.
 func harnessProvider(name string) string { return host.DefaultProvider(name) }
 
-func (c *Config) usesDefault(key string) bool {
+// UsesDefault reports whether the setting still follows the built-in default.
+func (c Config) UsesDefault(key string) bool {
 	source := c.Sources[key]
 	return source == "" || source == builtInSource || strings.HasPrefix(source, builtInSource+": ")
 }
@@ -81,7 +82,7 @@ func (c *Config) refreshRoles() {
 	for _, name := range roleNames {
 		key := "role." + name
 		role := c.Roles[name]
-		if c.usesDefault(key + ".effort") {
+		if c.UsesDefault(key + ".effort") {
 			role.Effort = ""
 			c.Sources[key+".effort"] = builtInSource
 			if effort := host.BudgetEffort(c.Harness); c.budgetBuilder(name) && effort != "" {
@@ -89,7 +90,7 @@ func (c *Config) refreshRoles() {
 				c.Sources[key+".effort"] = builtInSource + ": budget"
 			}
 		}
-		if c.usesDefault(key + ".model") {
+		if c.UsesDefault(key + ".model") {
 			c.refreshModel(name, &role)
 		}
 		c.Roles[name] = role
@@ -134,7 +135,6 @@ var workflows = []Workflow{
 	{"extract", "builder", nil}, {"feature", "builder", nil}, {"frontend", "builder", nil}, {"refactor", "builder", []string{"refactoring"}},
 	{"rewrite", "builder", nil}, {"script", "builder", nil}, {"systems", "builder", nil}, {"update", "builder", nil}, {"web", "builder", nil},
 	{"oneshot", "builder", []string{"one-shot"}},
-	{"research", "researcher", nil},
 	{"review", "reviewer", []string{"reviews", "reviewers", "reviewer", "code-review", "adversarial"}},
 	{"audit", "reviewer", nil},
 	{"security", "reviewer", []string{"security-review", "defensive-security", "defensive-security-review"}},
@@ -295,7 +295,7 @@ func (c *Config) setRole(name, field, value, source string) error {
 		role.Model = value
 	case "effort":
 		role.Effort = value
-		if c.usesDefault("role." + name + ".model") {
+		if c.UsesDefault("role." + name + ".model") {
 			c.refreshModel(name, &role)
 		}
 	default:

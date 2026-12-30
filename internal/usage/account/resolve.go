@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 type resolveKey struct{ harness, root, provider string }

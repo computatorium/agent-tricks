@@ -1,4 +1,4 @@
-import {button, element, panel} from "./dom.js";
+import {button, element} from "./dom.js";
 import {icon} from "./icons.js";
 
 export function tipRow(tip, hideTip, goScreen) {
@@ -32,13 +32,17 @@ export function tipRow(tip, hideTip, goScreen) {
 export function updateTips(overview, tips, hideTip, goScreen) {
   let list = overview.querySelector(".tips");
   if (!tips.length) {
-    list?.closest("section").remove();
+    list?.closest(".tip-section").remove();
     return;
   }
   if (!list) {
     list = element("ul", "tips");
-    overview.append(panel("Tips", list));
+    const details = element("details", "tip-section");
+    details.append(element("summary"), list);
+    overview.append(details);
   }
+  const summary = list.closest(".tip-section").querySelector("summary");
+  summary.textContent = "Tips (" + tips.length + ")";
   const old = new Map(Array.from(list.children, row => [row.dataset.tip, row]));
   tips.forEach((tip, index) => {
     let row = old.get(tip.id);

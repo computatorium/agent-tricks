@@ -140,3 +140,39 @@ func BenchmarkEnv(b *testing.B) {
 		}
 	}
 }
+
+func TestUseForLaunchRejectsRemovedOrReplacedLogin(t *testing.T) {
+	b := newBed(t, "linux")
+	listed := b.add("claude", "work").Account
+	other := b.add("claude", "other").Account
+	ctx := t.Context()
+	if err := b.m.UseForLaunch(ctx, listed); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.m.update(func(r *Registry) error {
+		r.drop(listed.Harness, listed.ID)
+		other.Nickname = listed.ID
+		r.put(other)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.m.UseForLaunch(ctx, listed); err == nil {
+		t.Fatal("used a recycled nickname")
+	}
+	if err := b.m.update(func(r *Registry) error {
+		replaced := listed
+		replaced.Dir += "-replacement"
+		r.put(replaced)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.m.UseForLaunch(ctx, listed); err == nil {
+		t.Fatal("used a replaced account")
+	}
+	r, err := b.m.load()
+	if err != nil || r.Current[listed.Harness] != "" {
+		t.Fatalf("stale choice was saved: %+v, %v", r, err)
+	}
+}

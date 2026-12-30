@@ -121,8 +121,12 @@ func (e *Engine) refresh(ctx context.Context, progress func(float64), pollAccoun
 	if pollAccounts && e.RefreshAccounts(ctx) {
 		changed = true
 	}
+	pricesChanged, err := e.refreshPrices()
+	if err != nil {
+		return changed, err
+	}
 	resetsChanged, err := e.refreshGiftedResets()
-	return changed || resetsChanged, err
+	return changed || pricesChanged || resetsChanged, err
 }
 
 // RefreshAccounts updates the tracker separately from event ingestion. Its
@@ -294,9 +298,16 @@ func (e *Engine) catalogs() []PlanCatalog {
 	return e.opts.Accounts.Catalogs()
 }
 
-// sharedFor computes plans, budgets and the forecast, which do not depend on
-// the filter. Plans are rebuilt at most once per poll interval.
-func (e *Engine) sharedFor(key resolveKey, events []Event, accounts []Account, catalogs []PlanCatalog, now time.Time) sharedState {
+// Plans reads the subscription windows without pricing a second usage report.
+func (e *Engine) Plans() []Plan {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	key := e.currentKey()
+	e.updatePlans(key, e.events(key), e.accounts(), e.catalogs(), e.opts.Now())
+	return e.shared.plans
+}
+
+func (e *Engine) updatePlans(key resolveKey, events []Event, accounts []Account, catalogs []PlanCatalog, now time.Time) {
 	poll := e.opts.Poll
 	if poll <= 0 {
 		poll = time.Minute
@@ -305,13 +316,18 @@ func (e *Engine) sharedFor(key resolveKey, events []Event, accounts []Account, c
 	if e.opts.Plans != nil && e.shared.plansFor != minute {
 		input := PlanInput{
 			Events: events, Pricer: e.opts.Pricer, Accounts: accounts, Catalogs: catalogs, Now: now,
-			Samples: e.limitSamples(), Hits: e.opts.Events.LimitHits(), GiftedResets: e.giftedResets,
+			Samples: e.limitSamples(), Hits: e.limitHits(), GiftedResets: e.giftedResets,
 		}
 		if e.opts.Accounts != nil {
 			input.History = e.opts.Accounts.History()
 		}
 		e.shared.plans, e.shared.plansFor = e.opts.Plans(input), minute
 	}
+}
+
+// Plans, budgets and the forecast do not depend on the filter.
+func (e *Engine) sharedFor(key resolveKey, events []Event, accounts []Account, catalogs []PlanCatalog, now time.Time) sharedState {
+	e.updatePlans(key, events, accounts, catalogs, now)
 	second := sharedKey{key, now.Unix(), true}
 	if e.shared.budgetsFor != second {
 		e.shared.budgets = BudgetStatuses(events, e.opts.Pricer, e.opts.Budgets, now)
@@ -321,18 +337,27 @@ func (e *Engine) sharedFor(key resolveKey, events []Event, accounts []Account, c
 	return e.shared
 }
 
+func (e *Engine) limitAccount(current, harness, root, provider string) string {
+	if current != "" || harness == "" || root == "" || e.opts.Accounts == nil {
+		return current
+	}
+	return e.identify(Event{Harness: harness, Root: root, Provider: provider}).key
+}
+
 func (e *Engine) limitSamples() []LimitSample {
 	samples := slices.Clone(e.opts.Events.LimitSamples())
 	for i, s := range samples {
-		if s.Account != "" || s.Harness == "" || s.Root == "" || e.opts.Accounts == nil {
-			continue
-		}
-		who := e.identify(Event{Harness: s.Harness, Root: s.Root, Provider: s.Provider})
-		if who.key != "" {
-			samples[i].Account = who.key
-		}
+		samples[i].Account = e.limitAccount(s.Account, s.Harness, s.Root, s.Provider)
 	}
 	return samples
+}
+
+func (e *Engine) limitHits() []LimitHit {
+	hits := slices.Clone(e.opts.Events.LimitHits())
+	for i, h := range hits {
+		hits[i].Account = e.limitAccount(h.Account, h.Harness, h.Root, h.Provider)
+	}
+	return hits
 }
 
 // Alerts returns the budget thresholds crossed since the last call, each once

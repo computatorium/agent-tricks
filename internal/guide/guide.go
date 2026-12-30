@@ -33,11 +33,11 @@ var topics = []Topic{
 	{"keep-awake", []string{"keepawake"}, "How ax awake holds the computer awake on each platform", []string{"awake"}},
 	{"notifications", []string{"notification"}, "Desktop and terminal notifications, events and persistence", []string{"notify"}},
 	{"reset", nil, "What ax reset clears and keeps for each harness, with sources", []string{"reset"}},
-	{"sources", []string{"research-sources"}, "ax research, the indexes it searches and the rules it follows", []string{"research"}},
 	{"models", []string{"evidence"}, "Model evidence: prices, scores, the ladder and how they refresh", []string{"models", "suggest"}},
 	{"accounts", []string{"logins"}, "Several logins per harness: adding, switching, launchers, secrets and removal", []string{"account"}},
 	{"usage", []string{"dashboard"}, "Usage accounting, provider rules, filters and the dashboard", []string{"usage", "dash"}},
 	{"settings", nil, "Every setting, its values and default; layers and profiles", []string{"config", "enable", "disable", "features", "profile"}},
+	{"guides", nil, "Index of built-in guides", nil},
 	{"commands", nil, "Every command with its syntax, by category", nil},
 	{"licenses", []string{"license", "licence", "licences"}, "Notices for data embedded in ax", nil},
 }

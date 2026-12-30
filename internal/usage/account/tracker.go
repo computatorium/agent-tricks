@@ -15,12 +15,17 @@ import (
 	"sync"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 // DefaultPoll is how often accounts are queried when Options.Poll is zero.
 const DefaultPoll = 60 * time.Second
+
+// Directory identifies a managed harness login without reading a credential.
+type Directory struct{ Harness, Path string }
+
+type Login struct{ ID, Nickname string }
 
 // Options configure a Tracker. Everything that touches the machine is
 // injectable so tests need no real home directory, network or keychain.
@@ -38,8 +43,7 @@ type Options struct {
 	CacheDir  string
 	UseCache  bool
 	ExtraDirs map[string][]string // usage.dirs: harness → more data directories
-	// Nicknames maps an account directory to the name ax account gave it.
-	Nicknames map[string]string
+	Logins    map[Directory]Login
 	ExtraKeys map[string][]string // usage.keys: provider → more variable names; from the user-level configuration only
 	// Has says whether an environment variable is set without reading its
 	// value. Nil: os.LookupEnv when Env is nil, else Env's value is non-empty.

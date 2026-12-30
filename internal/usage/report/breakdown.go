@@ -116,7 +116,7 @@ func BreakdownTable(s usage.Snapshot, by By, unicode bool) Table {
 		}
 		table.Rows = append(table.Rows, append(cells,
 			P(ToneNormal, Tokens(r.Row.Tokens())), P(ToneNormal, Count(r.Row.Requests)),
-			P(ToneStrong, CostCell(r.Row.Priced, r.Row.Cost, unicode)), P(ToneNormal, Money(r.Row.CostPerRequest())),
+			P(ToneStrong, RowCost(r.Row, unicode)), P(ToneNormal, CostCell(r.Row.Priced, r.Row.CostPerRequest(), unicode)),
 			P(ToneNormal, Percent(r.Row.CacheHit())), subagents, last))
 	}
 	return table

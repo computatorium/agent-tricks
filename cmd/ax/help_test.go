@@ -10,23 +10,26 @@ import (
 	"agenttricks/internal/settings"
 )
 
-// R12: the overview lists every command by category and every guide.
-func TestHelpListsEveryCommandAndGuide(t *testing.T) {
+func TestHelpOverviewAndGuideIndex(t *testing.T) {
 	call := testCLI(t)
 	out := commandOutput(t, call, "help")
+	count := 0
 	for _, c := range allCommands() {
-		if !strings.Contains(out, "\n"+c.name+" ") {
-			t.Errorf("overview lacks the command %s", c.name)
+		listed := strings.Contains(out, "\n"+c.name+" ")
+		if listed != c.primary {
+			t.Errorf("overview listing for %s = %t", c.name, listed)
+		}
+		if listed {
+			count++
 		}
 	}
-	for _, group := range categories {
-		if !strings.Contains(out, "\n"+string(group)+"\n") {
-			t.Errorf("overview lacks the category %s", group)
-		}
+	if count != 10 || !strings.Contains(out, "ax help commands") || !strings.Contains(out, "ax help guides") {
+		t.Fatalf("overview lacks the short command list or reference links:\n%s", out)
 	}
+	index := commandOutput(t, call, "help", "guides")
 	for _, topic := range guide.Topics() {
-		if !strings.Contains(out, "\n"+topic.Name+" ") {
-			t.Errorf("overview lacks the guide %s", topic.Name)
+		if topic.Name != "guides" && !strings.Contains(index, "\n"+topic.Name+" ") {
+			t.Errorf("index lacks the guide %s", topic.Name)
 		}
 	}
 }

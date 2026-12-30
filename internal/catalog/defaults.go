@@ -33,7 +33,7 @@ func DefaultFor(provider, role string) (RoleDefault, bool) {
 	if p == nil || i < 0 {
 		return RoleDefault{}, false
 	}
-	curated := RoleDefault{Family: p.defaults[i], FamilyBasis: BasisCurated, EffortBasis: BasisCurated}
+	curated := RoleDefault{Family: p.Defaults[roles[i]], FamilyBasis: BasisCurated, EffortBasis: BasisCurated}
 	if defaultSource == nil {
 		return curated, true
 	}
@@ -55,7 +55,7 @@ func DefaultFor(provider, role string) (RoleDefault, bool) {
 func CuratedFamily(provider, role string) string {
 	p := getProvider(provider)
 	if i := roleIndex(role); p != nil && i >= 0 {
-		return p.defaults[i]
+		return p.Defaults[roles[i]]
 	}
 	return ""
 }

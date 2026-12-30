@@ -15,15 +15,6 @@ import (
 
 const version = "0.1.0"
 
-// examples show the shorthand forms; they are documentation, not a command list.
-var examples = [][2]string{
-	{`ax 2x_x5 build -- "Add spans"`, "Plan two leads, five builders each"},
-	{`ax p 2x5 build --agents 5 -- "Add spans"`, "Plan five delegates in all"},
-	{`ax expand .x2 review -- "Review the patch"`, "Export a host-ready prompt"},
-	{`ax run _ build -- "Fix the CSV fixture"`, "Run and save a candidate patch"},
-	{`ax alias rr plan .x2 review`, "Set a command abbreviation"},
-}
-
 var helpCommand = command{
 	name: "help", category: categorySystem, gate: gateNone,
 	summary: "List commands and guides, or show one.", usage: "[COMMAND | GUIDE] [--json]",
@@ -75,7 +66,7 @@ func (e *env) help(args []string) error {
 	if err != nil {
 		if near := failure.Nearest(words[0], guide.Names()); near != "" && len(words) == 1 {
 			return failure.New(fmt.Sprintf("unknown command or guide %q", words[0]), "no command or guide has that name").
-				Misuse().WithHint("ax help %s is the nearest guide; ax help lists them all", near)
+				Misuse().WithHint("ax help %s is the nearest guide; ax help guides lists them all", near)
 		}
 		return err
 	}
@@ -86,35 +77,26 @@ func (e *env) overview() {
 	p := e.ui
 	p.Heading("ax " + p.Glyph(ui.GlyphDash) + " agent tricks")
 	p.Line("")
-	p.Pairs(examples)
-	for _, group := range categories {
-		var rows [][]string
-		for _, c := range e.table {
-			if c.category == group {
-				rows = append(rows, []string{c.name, c.summary})
-			}
-		}
-		if len(rows) == 0 {
-			continue
-		}
-		p.Line("")
-		p.Heading(string(group))
-		p.Table(nil, rows)
-	}
+	p.Pairs([][2]string{
+		{`ax plan .x2 review -- "Review the patch"`, "Plan two reviewers"},
+		{"ax dash web --offline", "Open the local dashboard"},
+	})
 	p.Line("")
-	p.Heading("Guides")
-	rows := make([][]string, 0, len(guide.Topics()))
-	for _, topic := range guide.Topics() {
-		rows = append(rows, []string{topic.Name, topic.Summary})
+	var rows [][]string
+	for _, c := range e.table {
+		if c.primary {
+			rows = append(rows, []string{c.name, c.summary})
+		}
 	}
 	p.Table(nil, rows)
 	p.Line("")
-	p.Note("Use ax help COMMAND for syntax and options, and ax help GUIDE to read a guide.")
-	p.Note("--project DIR, --host NAME and --profile NAME work before or after any command.")
+	p.Note("ax help COMMAND    ax help commands    ax help guides")
+	p.Note("Shared options   --project DIR    --host NAME    --profile NAME")
 }
 
 type helpEntry struct {
 	Name        string     `json:"name"`
+	Primary     bool       `json:"primary,omitempty"`
 	Category    category   `json:"category"`
 	Summary     string     `json:"summary"`
 	Usage       string     `json:"usage"`
@@ -129,7 +111,7 @@ type flagJSON struct {
 }
 
 func entryOf(c *command) helpEntry {
-	entry := helpEntry{Name: c.name, Category: c.category, Summary: c.summary, Usage: c.usage, Subcommands: c.subs}
+	entry := helpEntry{Name: c.name, Primary: c.primary, Category: c.category, Summary: c.summary, Usage: c.usage, Subcommands: c.subs}
 	for _, spec := range c.flags {
 		entry.Flags = append(entry.Flags, flagJSON{spec.name, spec.value, spec.summary})
 	}
@@ -151,7 +133,9 @@ func (e *env) commandHelp(c *command, rest []string, asJSON bool) error {
 		return failure.UnknownCommand("", nil)
 	}
 	if c.raw != nil && c.name == "models" {
-		if sub := evidenceWord(rest); sub != "" {
+		if sub := evidenceWord(rest); sub == suggestWord {
+			return e.commandHelp(&suggestCommand, nil, asJSON)
+		} else if sub != "" {
 			return ratings.Run([]string{sub, "--help"}, e.out, e.log, 0)
 		}
 	}

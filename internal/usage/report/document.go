@@ -14,6 +14,7 @@ type usageObject struct {
 	CacheWrite        int64      `json:"cache_write"`
 	Tokens            int64      `json:"tokens"`
 	Cost              float64    `json:"cost"`
+	UnpricedRequests  int        `json:"unpriced_requests,omitempty"`
 	Requests          int        `json:"requests"`
 	Last              *time.Time `json:"last"`
 	Reasoning         int64      `json:"reasoning"`
@@ -167,7 +168,7 @@ func Document(s usage.Snapshot) any {
 	if top := stats.TopProvider(); top != "" {
 		doc.TopProvider = &top
 	}
-	if stats.Range.Days() > 0 {
+	if stats.Range.Days() > 0 && !stats.PreviousPartial {
 		previous := stats.Previous
 		doc.PreviousCost = &previous
 	}
@@ -205,7 +206,7 @@ func stamp(t time.Time) *time.Time {
 func usageOf(r usage.Row) usageObject {
 	return usageObject{
 		Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, Tokens: r.Tokens(),
-		Cost: r.Cost, Requests: r.Requests, Last: stamp(r.Last), Reasoning: r.Reasoning,
+		Cost: r.Cost, UnpricedRequests: r.UnpricedRequests, Requests: r.Requests, Last: stamp(r.Last), Reasoning: r.Reasoning,
 		MeteredCost: r.Metered, SubscriptionValue: r.Subscription, SubagentCost: r.SubagentCost,
 	}
 }

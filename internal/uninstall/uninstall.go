@@ -90,7 +90,7 @@ func removeState(keepAwake bool) error {
 	return errors.Join(problems...)
 }
 
-// removeCaches removes the research and evidence caches, the inventory caches
+// removeCaches removes legacy and current caches, the inventory caches
 // that lie in the cache root itself, the usage cache files and, when that
 // leaves it empty and ax chose it, the root.
 func removeCaches() error {
@@ -99,7 +99,7 @@ func removeCaches() error {
 		return err
 	}
 	var problems []error
-	for _, area := range []string{dirs.Research, dirs.Evidence} {
+	for _, area := range []string{"research", dirs.Evidence} {
 		if err := os.RemoveAll(filepath.Join(root, area)); err != nil {
 			problems = append(problems, fmt.Errorf("remove %s cache in %s: %w", area, root, err))
 		}

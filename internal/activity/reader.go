@@ -77,7 +77,7 @@ func resolved(path string) string {
 
 func (s *readerState) read(ctx context.Context) (Overview, error) {
 	now := s.options.Now()
-	overview := Overview{At: now, Live: []Live{}, Runs: []Run{}, Briefs: []Brief{}}
+	overview := Overview{At: now, Live: []Live{}, Runs: []Run{}}
 	if err := s.readRuns(now, &overview); err != nil {
 		return overview, err
 	}
@@ -127,9 +127,7 @@ func (s *readerState) readRuns(now time.Time, o *Overview) error {
 				o.Runs = append(o.Runs, run)
 			}
 		}
-		if project.brief != nil {
-			o.Briefs = append(o.Briefs, *project.brief)
-		}
+
 	}
 	for path := range s.projects {
 		if !seen[path] {
@@ -137,7 +135,6 @@ func (s *readerState) readRuns(now time.Time, o *Overview) error {
 		}
 	}
 	sortRuns(o.Runs)
-	slices.SortFunc(o.Briefs, func(a, b Brief) int { return compareText(a.Project, b.Project) })
 	return nil
 }
 

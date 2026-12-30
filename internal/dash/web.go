@@ -32,6 +32,11 @@ func RunWeb(ctx context.Context, o Options, ready func(string)) (err error) {
 		return err
 	}
 	m.cancel = cancel
+	if o.OpenUsage {
+		m.screen = screenOverview
+	} else if m.cfg.UsesDefault("dash.screen") {
+		m.screen = screenAgents
+	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return failure.New("start the web dashboard", failure.Explain(err)).WithHint("ax dash")

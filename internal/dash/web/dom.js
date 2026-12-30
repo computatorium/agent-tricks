@@ -26,15 +26,6 @@ export function heading(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function panel(title, content) {
-  const section = element("section", "widget");
-  const header = element("header", "widget-header");
-  header.append(element("h2", "", title));
-  content.classList.add("widget-body");
-  section.append(header, content);
-  return section;
-}
-
 export function enableBackdropDismiss(dialog) {
   if ("closedBy" in dialog) return;
   let pointer;
@@ -51,4 +42,26 @@ export function enableBackdropDismiss(dialog) {
     pointer = null;
   });
   dialog.addEventListener("pointercancel", () => { pointer = null; });
+}
+
+export function copyButton(source, label = "Copy") {
+  let timer;
+  const copy = button(label, async () => {
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      copy.textContent = "Copied";
+    } catch {
+      const disclosure = source.closest("details");
+      if (disclosure) disclosure.open = true;
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copy.textContent = "Selected for copying";
+    }
+    timer = setTimeout(() => { copy.textContent = label; }, 2200);
+  });
+  return copy;
 }

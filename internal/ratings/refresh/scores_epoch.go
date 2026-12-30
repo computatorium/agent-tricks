@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	_ "embed"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -17,7 +18,9 @@ import (
 	"sync"
 	"time"
 
+	"agenttricks/internal/bundle"
 	"agenttricks/internal/catalog"
+	"agenttricks/internal/provider"
 )
 
 const epochVersion = `(\d+(?:\.\d+)*o?)`
@@ -87,14 +90,39 @@ func epochSeries(group string, known map[string]modelSeries) modelSeries {
 }
 
 type (
-	epochBenchmark struct{ file, metric, discipline string }
-	epochModel     struct{ group, name string }
-	epochIdentity  struct{ provider, version, metric string }
-	epochNewest    struct {
+	epochBenchmark struct {
+		File       string `json:"file"`
+		Metric     string `json:"metric"`
+		Discipline string `json:"discipline"`
+	}
+	epochModel    struct{ group, name string }
+	epochIdentity struct{ provider, version, metric string }
+	epochNewest   struct {
 		when time.Time
 		row  epochScore
 	}
 )
+
+//go:embed benchmarks.json
+var benchmarks []byte
+
+func epochBenchmarks() ([]epochBenchmark, error) {
+	var list []epochBenchmark
+	if err := bundle.Decode("benchmarks.json", benchmarks, &list); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, b := range list {
+		if b.File == "" || strings.Contains(b.File, "/") || b.Metric == "" || b.Discipline == "" || seen[b.File] {
+			return nil, fmt.Errorf("invalid or duplicate benchmark %q", b.File)
+		}
+		seen[b.File] = true
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("no benchmarks configured")
+	}
+	return list, nil
+}
 
 func epochMeasurements(data []byte, known map[string]modelSeries, date string) ([]epochScore, error) {
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -110,9 +138,16 @@ func epochMeasurements(data []byte, known map[string]modelSeries, date string) (
 		byVersion[row[0]] = epochModel{group: row[1], name: row[2]}
 	}
 	newest := make(map[epochIdentity]epochNewest)
-	for _, benchmark := range epochBenchmarks {
-		metric := "Epoch " + benchmark.metric
-		records, err := epochCSV(archive, benchmark.file+".csv", "Model version", "Organization", "mean_score", "stderr", "Started at", "id")
+	list, err := epochBenchmarks()
+	if err != nil {
+		return nil, err
+	}
+	if err := provider.Check(); err != nil {
+		return nil, err
+	}
+	for _, benchmark := range list {
+		metric := "Epoch " + benchmark.Metric
+		records, err := epochCSV(archive, benchmark.File+".csv", "Model version", "Organization", "mean_score", "stderr", "Started at", "id")
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +184,7 @@ func epochMeasurements(data []byte, known map[string]modelSeries, date string) (
 func epochRow(record []string, benchmark epochBenchmark, metric string, byVersion map[string]epochModel, known map[string]modelSeries, date string) (row epochScore, started time.Time, ok bool, err error) {
 	version, organization, rawScore, rawStdErr, when, run := record[0], record[1], record[2], record[3], record[4], record[5]
 	org, _, _ := strings.Cut(organization, ",")
-	provider := epochProviders[org]
+	provider := provider.EpochProvider(org)
 	if provider == "" || rawScore == "" {
 		return row, started, false, nil
 	}
@@ -170,7 +205,7 @@ func epochRow(record []string, benchmark epochBenchmark, metric string, byVersio
 		model = version
 	}
 	row = epochScore{Model: model, ModelGroup: group, ModelVersion: version, Provider: provider,
-		modelSeries: epochSeries(group, known), Metric: metric, Discipline: benchmark.discipline,
+		modelSeries: epochSeries(group, known), Metric: metric, Discipline: benchmark.Discipline,
 		Score: epochPoints(score), Source: epochSource, AsOf: date, RunID: run}
 	if when != "" {
 		if started, err = epochRunTime(when); err != nil {
@@ -205,7 +240,8 @@ func epochCSV(archive *zip.Reader, name string, columns ...string) ([][]string, 
 		return nil, err
 	}
 	defer f.Close()
-	buffer := bufio.NewReader(f)
+	limited := &io.LimitedReader{R: f, N: maxSourceBytes + 1}
+	buffer := bufio.NewReader(limited)
 	if bom, _ := buffer.Peek(3); bytes.Equal(bom, []byte{0xef, 0xbb, 0xbf}) {
 		buffer.Discard(3)
 	}
@@ -228,6 +264,9 @@ func epochCSV(archive *zip.Reader, name string, columns ...string) ([][]string, 
 	var rows [][]string
 	for {
 		record, err := reader.Read()
+		if limited.N == 0 {
+			return nil, fmt.Errorf("%s exceeds %d bytes", name, maxSourceBytes)
+		}
 		if err == io.EOF {
 			break
 		}

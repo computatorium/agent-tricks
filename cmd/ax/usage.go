@@ -15,9 +15,10 @@ import (
 const loginTimeout = 15 * time.Minute
 
 var usageCommand = command{
+	primary:  true,
 	name:     "usage",
 	category: categoryUsage,
-	summary:  "Show tokens and spend across providers, accounts, models and harnesses.",
+	summary:  "Compare usage and cost by provider, account or model.",
 	usage:    "[" + strings.Join(viewNames(), "|") + "] [--range today|7d|30d|all] [--filter TEXT] [--offline] [--json]\nax usage " + usageapp.ResetUsage,
 	flags:    usageFlags(usageapp.CommandFlags()),
 	run:      runUsage,

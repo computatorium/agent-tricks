@@ -14,8 +14,14 @@ func TestPricedCurrentModelsResolveToNewestRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Exercise the same combined inventory used by plan, expand and the dashboard.
+	published, err := ResolutionModels("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory := catalog.ModelsWith(published)
 	for _, p := range prices {
-		if p.Route != p.Provider || p.Status == "deprecated" || p.Status == "beta" {
+		if p.Archived || p.Route != p.Provider || p.Status == "deprecated" || p.Status == "beta" {
 			continue
 		}
 		family := catalog.FamilyOf(p.Provider, p.ID)
@@ -25,15 +31,20 @@ func TestPricedCurrentModelsResolveToNewestRelease(t *testing.T) {
 		// A model without a usable release date still has to resolve, and to
 		// its own product line; only the recency comparison needs a date.
 		released, dateErr := time.Parse(time.DateOnly, p.ReleaseDate)
-		got, err := catalog.Resolve("builder", catalog.Options{Provider: p.Provider, Model: family + "@latest", Preview: true})
+		got, err := catalog.Resolve("builder", catalog.Options{Provider: p.Provider, Model: family + "@latest", Preview: true, Models: published})
 		if err != nil {
 			t.Errorf("%s/%s: %s@latest does not resolve: %v", p.Provider, p.ID, family, err)
 			continue
 		}
 		var latest time.Time
-		for _, m := range catalog.Models() {
+		for _, m := range inventory {
 			if m.Route == got.Route && m.ID == got.ID {
 				latest = m.Released
+				if latest.IsZero() {
+					if d, err := time.Parse(time.DateOnly, m.ReleaseDate); err == nil {
+						latest = d
+					}
+				}
 				if m.Family != "" && m.Family != family {
 					t.Errorf("%s@latest resolved %s of family %q", family, m.ID, m.Family)
 				}
@@ -59,6 +70,9 @@ func TestRoleDefaultsAreBackedByEvidence(t *testing.T) {
 	}
 	priced := map[[2]string]bool{}
 	for _, p := range prices {
+		if p.Archived || p.Input == nil || p.Output == nil {
+			continue
+		}
 		if f := catalog.FamilyOf(p.Provider, p.ID); f != "" {
 			priced[[2]string{p.Provider, f}] = true
 		}

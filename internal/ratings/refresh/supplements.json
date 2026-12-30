@@ -1,0 +1,114 @@
+[
+  {
+    "provider": "alibaba",
+    "id": "qwen4-max",
+    "as_of": "2026-11-17",
+    "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+    "fallback": {
+      "name": "Qwen4 Max",
+      "input_usd_per_million": 1.413,
+      "output_usd_per_million": 4.24,
+      "cache_read_usd_per_million": 0.071
+    }
+  },
+  {
+    "provider": "anthropic",
+    "id": "claude-fable-5-2",
+    "as_of": "2026-11-17",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "terms": {
+      "cache_write_usd_per_million_by_ttl": {
+        "1_hour": 16,
+        "5_minutes": 10
+      }
+    }
+  },
+  {
+    "provider": "anthropic",
+    "id": "claude-mythos-5-2",
+    "as_of": "2026-11-17",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "fallback": {
+      "name": "Claude Mythos 5.2",
+      "input_usd_per_million": 8,
+      "output_usd_per_million": 40,
+      "cache_read_usd_per_million": 0.2
+    },
+    "terms": {
+      "cache_write_usd_per_million_by_ttl": {
+        "1_hour": 16,
+        "5_minutes": 10
+      }
+    }
+  },
+  {
+    "provider": "anthropic",
+    "id": "claude-opus-5-5",
+    "as_of": "2026-11-17",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "terms": {
+      "cache_write_usd_per_million_by_ttl": {
+        "1_hour": 8,
+        "5_minutes": 5
+      }
+    }
+  },
+  {
+    "provider": "anthropic",
+    "id": "claude-sonnet-5-5",
+    "as_of": "2026-11-17",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "terms": {
+      "cache_write_usd_per_million_by_ttl": {
+        "1_hour": 4,
+        "5_minutes": 2.5
+      }
+    }
+  },
+  {
+    "provider": "google",
+    "id": "gemini-4-argon",
+    "as_of": "2026-11-17",
+    "source": "https://cloud.google.com/model-garden/pricing",
+    "through": "2026-11-30",
+    "terms": {
+      "google_cloud_global": {
+        "from_2026_12_01": {
+          "input_usd_per_million": 4,
+          "output_usd_per_million": 20
+        },
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 10
+      }
+    }
+  },
+  {
+    "provider": "google",
+    "id": "gemini-4-carbon",
+    "as_of": "2026-11-17",
+    "source": "https://cloud.google.com/model-garden/pricing",
+    "through": "2026-11-30",
+    "terms": {
+      "google_cloud_global": {
+        "from_2026_12_01": {
+          "input_usd_per_million": 4,
+          "output_usd_per_million": 20
+        },
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 10
+      }
+    }
+  },
+  {
+    "provider": "mistral",
+    "id": "mistral-large-4-0",
+    "as_of": "2026-11-17",
+    "source": "https://docs.mistral.ai/models/mistral-large-4",
+    "fallback": {
+      "name": "Mistral Large 4",
+      "input_usd_per_million": 0.7,
+      "output_usd_per_million": 2.1,
+      "cache_read_usd_per_million": 0.07
+    }
+  }
+]

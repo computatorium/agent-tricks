@@ -15,9 +15,10 @@ import (
 )
 
 var dashCommand = command{
+	primary:  true,
 	name:     "dash",
 	category: categoryUsage,
-	summary:  "Open the terminal or local web dashboard.",
+	summary:  "Monitor agents in the terminal or browser.",
 	usage:    "[web | --web] [--range today|7d|30d|all] [--filter TEXT] [--offline] [--json]",
 	flags:    usageFlags(dashFlags()),
 	run:      runDash,
@@ -63,6 +64,7 @@ func runDash(ctx context.Context, e *env, o options) error {
 		Project: e.dir, Profile: e.profile, Host: e.host, Activity: work,
 	}
 	if web {
+		opts.OpenUsage = o.has("range") || o.has("filter")
 		return runWebDash(ctx, req, opts, o.has("json") || caps.JSON)
 	}
 	term, err := tui.Open(os.Stdin, os.Stdout, caps)

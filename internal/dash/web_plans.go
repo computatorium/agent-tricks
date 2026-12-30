@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"agenttricks/internal/dash/view"
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 	"agenttricks/internal/usage/report"
 )
 

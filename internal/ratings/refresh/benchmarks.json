@@ -1,0 +1,13 @@
+[
+  {"file": "gpqa_diamond", "metric": "GPQA Diamond", "discipline": "science"},
+  {"file": "math_level_5", "metric": "MATH Level 5", "discipline": "math"},
+  {"file": "otis_mock_aime_2024_2025", "metric": "OTIS Mock AIME 2024–2025", "discipline": "math"},
+  {"file": "frontiermath_tiers_1_3_v2", "metric": "FrontierMath Tiers 1–3 v2", "discipline": "math"},
+  {"file": "frontiermath_tier_4_v2", "metric": "FrontierMath Tier 4 v2", "discipline": "math"},
+  {"file": "simpleqa_verified", "metric": "SimpleQA Verified", "discipline": "knowledge"},
+  {"file": "swe_bench_verified", "metric": "SWE-bench Verified", "discipline": "coding"},
+  {"file": "mirrorcode", "metric": "MirrorCode", "discipline": "coding"},
+  {"file": "mystery_game_puzzles", "metric": "Mystery Game Puzzles", "discipline": "reasoning"},
+  {"file": "chess_puzzles", "metric": "Chess Puzzles", "discipline": "reasoning"},
+  {"file": "furniture_assembly", "metric": "Furniture Assembly", "discipline": "spatial"}
+]

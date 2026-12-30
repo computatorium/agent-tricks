@@ -24,6 +24,26 @@ type drill struct {
 	value     string
 }
 
+// Sessions with the same ID from two different harnesses need both terms.
+func sessionValue(s usage.SessionRow) string {
+	if s.SharedID {
+		return s.Harness + workSeparator + s.ID
+	}
+	return s.ID
+}
+
+func (d drill) apply(f *usage.Filter) error {
+	if d.dimension == usage.DimSession {
+		if harness, id, ok := splitWork(d.value); ok {
+			if err := f.SetExact(string(usage.DimHarness), harness); err != nil {
+				return err
+			}
+			d.value = id
+		}
+	}
+	return f.SetExact(string(d.dimension), d.value)
+}
+
 // grid is the rows of a table screen before sorting.
 type grid struct {
 	columns []report.Column

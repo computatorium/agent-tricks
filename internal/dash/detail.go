@@ -25,6 +25,9 @@ func detailTitle(s usage.Snapshot, logins loginView, d drill) string {
 		}
 		return report.AccountLabel(s, d.value)
 	case usage.DimSession:
+		if _, id, ok := splitWork(d.value); ok {
+			d.value = id
+		}
 		return report.ShortID(report.SessionID(d.value))
 	case usage.DimProject:
 		return report.ProjectName(d.value)
@@ -115,7 +118,10 @@ func (p *pane) rowFields(row usage.Row) {
 	u := p.unicode()
 	p.text("tokens", report.Tokens(row.Tokens()))
 	p.text("requests", report.Count(row.Requests))
-	p.text("cost", report.CostCell(row.Priced, row.Cost, u))
+	p.text("cost", report.RowCost(row, u))
+	if row.UnpricedRequests > 0 {
+		p.text("unpriced", report.Count(row.UnpricedRequests)+" "+report.Plural(row.UnpricedRequests, "request"))
+	}
 	if row.Metered > 0 || row.Subscription > 0 {
 		p.text("billing", report.Money(row.Metered)+" metered"+report.Dot(u)+report.Money(row.Subscription)+" of plan value")
 	}

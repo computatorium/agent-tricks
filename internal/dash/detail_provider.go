@@ -3,8 +3,8 @@ package dash
 import (
 	"strings"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 	"agenttricks/internal/usage/report"
 )
 
@@ -33,19 +33,17 @@ func (p *pane) provider(id string) {
 
 // models lists the provider's models by spend.
 func (p *pane) models(id string) {
-	names := report.SortedModels(p.snap.Stats)
+	models := p.snap.Stats.ModelsFor(id)
+	names := report.SortedModels(usage.Stats{Models: models})
 	var shown bool
 	for _, name := range names {
-		row := p.snap.Stats.Models[name]
-		if row.Provider != id {
-			continue
-		}
+		row := models[name]
 		if !shown {
 			p.section("Models")
 			shown = true
 		}
 		dot := report.Dot(p.unicode())
-		p.prose(append(report.P(report.ToneStrong, name), report.P(report.ToneDim, dot+report.Tokens(row.Tokens())+" tokens"+dot+report.CostCell(row.Priced, row.Cost, p.unicode()))...))
+		p.prose(append(report.P(report.ToneStrong, name), report.P(report.ToneDim, dot+report.Tokens(row.Tokens())+" tokens"+dot+report.RowCost(row, p.unicode()))...))
 	}
 }
 

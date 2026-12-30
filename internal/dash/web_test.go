@@ -272,7 +272,7 @@ func TestWebSwitchesAccountForNewLaunches(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), account) {
 		t.Fatalf("other tab did not exclude the managed account: %s", w.Body.String())
 	}
-	payload, err := json.Marshal(map[string]string{"value": account})
+	payload, err := json.Marshal(map[string]string{"value": account, "id": view.Detail.AccountID})
 	if err != nil {
 		t.Fatal(err)
 	}

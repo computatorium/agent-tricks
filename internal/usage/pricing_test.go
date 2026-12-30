@@ -67,7 +67,7 @@ func TestResolve(t *testing.T) {
 		{"listed with prefix", "vendor/claude-x", perMillionRates(9e6, 9e6, 9e6, 9e6, 9e6), PricedExact},
 		{"base model, cache falls back to input", "gpt-x-codex-spark", perMillionRates(3e6, 4e6, 3e6, 3e6, 3e6), PricedApprox},
 		{"unlisted", "gpt-x", Rates{}, PricedNone},
-		{"zero priced", "sample_spec", Rates{}, PricedNone},
+		{"published zero", "sample_spec", Rates{}, PricedExact},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -152,6 +152,8 @@ func TestCost(t *testing.T) {
 		{"all token kinds", Event{Model: "claude-x", Input: 1, Output: 1, CacheRead: 10, CacheWrite: 4, CacheWrite1h: 2}, 1 + 2 + 1 + 5 + 4, PricedExact},
 		{"list price beats the recorded cost", Event{Model: "claude-x", Input: 1, HasCost: true, Cost: 99}, 1, PricedExact},
 		{"recorded cost", Event{Model: "mystery", Output: 5, HasCost: true, Cost: 0.25}, 0.25, PricedRecorded},
+		{"recorded service rate", Event{Model: "claude-x", ServiceTier: "custom", Input: 1, HasCost: true, Cost: 0.7}, 0.7, PricedRecorded},
+		{"recorded cache rate", Event{Model: "long", CacheWrite: 2, HasCost: true, Cost: 0}, 0, PricedRecorded},
 		{"no price", Event{Model: "mystery", Output: 5}, 0, PricedNone},
 		{"long context below the threshold", Event{Model: "long", Input: 100_000, CacheRead: 100_000, Output: 1_000_000}, (100_000*1 + 100_000*0.1 + 10e6) / 1e6, PricedExact},
 		{"long context above the threshold", Event{Model: "long", Input: 150_000, CacheRead: 100_000, Output: 1_000_000}, (150_000*2 + 100_000*0.1 + 15e6) / 1e6, PricedExact},
@@ -175,7 +177,7 @@ func TestPriceStatus(t *testing.T) {
 		name  string
 		after time.Duration
 		stale bool
-	}{{"fresh", 30 * 24 * time.Hour, false}, {"old", 24 * time.Hour, true}} {
+	}{{"fresh", 30 * 24 * time.Hour, false}, {"old", 24 * time.Hour, true}, {"disabled", 0, false}} {
 		status := NewPricer(rows, testNow, test.after).Status()
 		if status.Rows != 1 || status.AsOf != "2026-01-01" || status.Stale != test.stale || status.Source == "" {
 			t.Errorf("%s: %+v", test.name, status)
@@ -186,36 +188,82 @@ func TestPriceStatus(t *testing.T) {
 	}
 }
 
-func TestDefaultPricerPricesCurrentModels(t *testing.T) {
-	t.Setenv("AX_CACHE_DIR", t.TempDir())
-	pricer, err := DefaultPricer(testNow, time.Hour)
-	if err != nil {
-		t.Fatal(err)
+func TestProviderFallbackPriceQuality(t *testing.T) {
+	unknown := price("first", "model-x-small", 1, 1, 0, 0, "")
+	unknown.Output = nil
+	pricer := NewPricer([]ratings.Price{
+		unknown,
+		price("first", "model-x", 1, 1, 0, 0, ""),
+		price("second", "vendor/model-x-small", 2, 2, 0, 0, ""),
+		price("second", "vendor/model-x", 3, 3, 0, 0, ""),
+	}, testNow, time.Hour)
+	for _, item := range []struct {
+		provider, model string
+		recorded        bool
+		want            float64
+		kind            Priced
+	}{
+		{"first", "model-x-small", false, 0, PricedNone},
+		{"FIRST", "vendor/model-x-small", true, 4, PricedRecorded},
+		{"first", "vendor/model-x", false, 1, PricedExact},
+		{"second", "model-x-small", false, 2, PricedExact},
+		{"third", "vendor/model-x-small", false, 2, PricedApprox},
+		{"third", "vendor/model-x-small", true, 4, PricedRecorded},
+	} {
+		e := Event{Provider: item.provider, Model: item.model, Input: 1_000_000, HasCost: item.recorded, Cost: 4}
+		if cost, kind := pricer.Cost(e); kind != item.kind || !near(cost, item.want) {
+			t.Errorf("%s/%s got %v %s, want %v %s", item.provider, item.model, cost, kind, item.want, item.kind)
+		}
 	}
+}
+
+func TestInclusiveRouteAndBatchPrices(t *testing.T) {
+	pricer := NewPricer([]ratings.Price{
+		price("router", "vendor/model-x", 2, 10, 0, 0, `{"overrides":[{"min_prompt_tokens":272000,"prompt":"0.000004"}]}`),
+		price("vendor", "model-y-1-2", 1, 4, 0, 0, ""),
+		price("router", "vendor/model-y-1.2:batch", .05, 1, 0, 0, `{"overrides":[{"min_prompt_tokens":100000,"prompt":"0.00000025"}]}`),
+	}, testNow, time.Hour)
 	for _, tc := range []struct {
 		input int64
 		price float64
 	}{{271999, 2}, {272000, 4}, {300000, 4}} {
-		cost, priced := pricer.Cost(Event{Model: "openai/gpt-6.2-sol", Provider: "openrouter", Input: tc.input})
+		cost, priced := pricer.Cost(Event{Model: "vendor/model-x", Provider: "router", Input: tc.input})
 		if priced != PricedExact || !near(cost, float64(tc.input)*tc.price/perMillion) {
-			t.Errorf("OpenRouter input %d costs %v (%v)", tc.input, cost, priced)
+			t.Errorf("router input %d costs %v (%v)", tc.input, cost, priced)
 		}
 	}
 	for _, tc := range []struct {
 		in   int64
 		rate float64
 	}{{99999, 0.05}, {100000, .25}, {200000, .25}} {
-		got, _ := pricer.Cost(Event{Provider: "anthropic", Model: "claude-haiku-5-5", ServiceTier: "batch", Input: tc.in})
-		if !near(got, float64(tc.in)*tc.rate/perMillion) {
+		got, kind := pricer.Cost(Event{Provider: "vendor", Model: "model-y-1-2", ServiceTier: "batch", Input: tc.in})
+		if kind != PricedExact || !near(got, float64(tc.in)*tc.rate/perMillion) {
 			t.Errorf("batch input %d: %v", tc.in, got)
 		}
 	}
-	if status := pricer.Status(); status.Rows < 100 {
+}
+
+func TestDefaultPricerCoversPublishedModels(t *testing.T) {
+	t.Setenv("AX_CACHE_DIR", t.TempDir())
+	pricer, err := DefaultPricer(testNow, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := ratings.ReadPrices("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := pricer.Status(); status.Rows != len(rows) || status.Rows == 0 {
 		t.Fatalf("status %+v", status)
 	}
-	for _, model := range []string{"claude-opus-4-8", "claude-sonnet-4-5-20250929", "gpt-5.5", "gemini-2.5-pro"} {
-		if _, priced := pricer.Resolve("", model); priced != PricedExact {
-			t.Errorf("%s resolved as %s", model, priced)
+	for _, row := range rows {
+		got, priced := pricer.Resolve(row.Provider, row.ID)
+		if row.Input == nil || row.Output == nil {
+			if priced != PricedNone {
+				t.Errorf("%s/%s missing rate resolved as %s", row.Provider, row.ID, priced)
+			}
+		} else if priced != PricedExact || !near(got.Input*perMillion, *row.Input) || !near(got.Output*perMillion, *row.Output) {
+			t.Errorf("%s/%s base rate mismatch %+v (%s)", row.Provider, row.ID, got, priced)
 		}
 	}
 }
@@ -248,15 +296,80 @@ func TestLongContextThresholdComesFromTheRow(t *testing.T) {
 }
 
 func TestServiceTierFactor(t *testing.T) {
-	SetTierFactors(func(provider, tier string) (float64, bool) {
-		return 2, provider == "openai" && tier == "priority"
-	})
-	t.Cleanup(func() { SetTierFactors(func(string, string) (float64, bool) { return 0, false }) })
 	pricer := NewPricer(pricingTable(), testNow, time.Hour)
 	base, _ := pricer.Cost(Event{Provider: "openai", Model: "gpt-x-codex", Input: 10})
 	fast, _ := pricer.Cost(Event{Provider: "openai", Model: "gpt-x-codex", Input: 10, ServiceTier: "priority"})
 	other, _ := pricer.Cost(Event{Provider: "openai", Model: "gpt-x-codex", Input: 10, ServiceTier: "mystery"})
 	if !near(fast, 2*base) || !near(other, base) {
 		t.Fatalf("priority %v, unknown tier %v, standard %v", fast, other, base)
+	}
+}
+
+func TestCacheWriteRatesStayWithTheProvider(t *testing.T) {
+	p := NewPricer([]ratings.Price{
+		price("custom", "unlisted-hour", 1, 2, 0, 1.5, ""),
+		price("custom", "free-hour", 1, 2, 0, 1.5, `{"input_cache_write_1h":"0"}`),
+		price("custom", "rated-hour", 1, 2, 0, 1.5, `{"input_cache_write_1h":"0.000003"}`),
+	}, testNow, 0)
+	for _, tt := range []struct {
+		name string
+		rate float64
+		kind Priced
+	}{
+		{"unlisted-hour", 1.5, PricedApprox},
+		{"free-hour", 0, PricedExact},
+		{"rated-hour", 3, PricedExact},
+	} {
+		got, kind := p.Cost(Event{Provider: "custom", Model: tt.name, CacheWrite1h: 1_000_000})
+		if !near(got, tt.rate) || kind != tt.kind {
+			t.Errorf("%s: %v %s", tt.name, got, kind)
+		}
+	}
+}
+
+func TestEveryPublishedContextTierApplies(t *testing.T) {
+	const terms = `{"tiers":[
+		{"input":3,"output":6,"tier":{"type":"context","size":128}},
+		{"input":2,"output":4,"tier":{"type":"context","size":32}}
+	]}`
+	pricer := NewPricer([]ratings.Price{price("custom", "large", 1, 2, 0, 0, terms)}, testNow, 0)
+	for _, tt := range []struct {
+		tokens int64
+		want   float64
+	}{
+		{32, 1}, {33, 2}, {128, 2}, {129, 3},
+	} {
+		got, kind := pricer.Cost(Event{Model: "large", Input: tt.tokens, Output: 1})
+		if !near(got*perMillion, tt.want*float64(tt.tokens+2)) || kind != PricedExact {
+			t.Errorf("%d tokens: %v, %s", tt.tokens, got, kind)
+		}
+	}
+}
+
+func TestRouteRatesUseUTCTimeAcrossMidnight(t *testing.T) {
+	const terms = `{"overrides":[
+		{"utc_start":1500,"utc_end":100,"prompt":"0.000001"},
+		{"utc_start":100,"utc_end":1500,"prompt":"0.000002"}
+	]}`
+	pricer := NewPricer([]ratings.Price{price("router", "vendor/day", 3, 2, 0, 0, terms)}, testNow, 0)
+	for _, tt := range []struct {
+		at   string
+		want float64
+		kind Priced
+	}{
+		{"2026-01-02T14:59:59Z", 2, PricedExact},
+		{"2026-01-02T15:00:00Z", 1, PricedExact},
+		{"2026-01-02T00:59:00Z", 1, PricedExact},
+		{"2026-01-02T03:00:00+02:00", 2, PricedExact},
+		{"0001-01-01T00:00:00Z", 3, PricedApprox},
+	} {
+		at, err := time.Parse(time.RFC3339, tt.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, kind := pricer.Cost(Event{Time: at, Provider: "router", Model: "vendor/day", Input: 1_000_000})
+		if !near(got, tt.want) || kind != tt.kind {
+			t.Errorf("%s: %v, %s", at, got, kind)
+		}
 	}
 }

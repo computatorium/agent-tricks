@@ -255,3 +255,27 @@ func TestBuildClaudeFromLocalReadingKeptHistoryAndRejections(t *testing.T) {
 		t.Errorf("duplicate reading changed the value: %v", q.WeeklyValue)
 	}
 }
+
+func TestOnePlanDoesNotAbsorbUnrelatedUsage(t *testing.T) {
+	a := account("p/work", "p", "max", usage.ReadingLive, now)
+	index := newOwners([]usage.Account{a})
+	for _, event := range []usage.Event{
+		{Provider: "p", Billing: usage.BillingMetered},
+		{Provider: "p", Billing: usage.BillingFree},
+		{Provider: "p", Account: a.Key, Billing: usage.BillingMetered},
+		{Provider: "q", Account: a.Key},
+		{Provider: "p", Root: "other"},
+	} {
+		if ownsEvent(index, a, usage.PlanCatalog{}, event) {
+			t.Errorf("assigned %+v to %s", event, a.Key)
+		}
+	}
+	if index.ownsSample(a, usage.LimitSample{Provider: "p", Root: "other", Plan: "max"}) {
+		t.Error("unresolved sample was assigned to the only subscription")
+	}
+	if got := accountHits(usage.PlanInput{Hits: []usage.LimitHit{
+		{Provider: "p", Root: "other"}, {Provider: "p", Account: a.Key}, {Provider: "p"},
+	}}, index, a); len(got) != 2 {
+		t.Errorf("hits = %+v", got)
+	}
+}

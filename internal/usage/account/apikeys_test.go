@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 func TestKeyQueriesMatchRegistry(t *testing.T) {

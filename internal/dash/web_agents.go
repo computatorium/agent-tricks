@@ -1,6 +1,7 @@
 package dash
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -30,10 +31,6 @@ func webAgents(s usage.Snapshot, w activity.Overview) []webGroup {
 	now.metric("Working", report.Count(working), "good")
 	now.metric("Waiting", report.Count(waiting), "warn")
 	now.metric("Unfinished runs", report.Count(unfinished), "")
-	if s.Stats.Burn > 0 {
-		now.metric("Burn rate", report.Money(s.Stats.Burn)+"/h", "")
-		now.metric("Active sessions", report.Count(s.Stats.Active), "")
-	}
 	for _, note := range w.Notes {
 		now.note(note, "warn")
 	}
@@ -47,9 +44,9 @@ func webAgents(s usage.Snapshot, w activity.Overview) []webGroup {
 	}
 	runs := webGroup{Title: "ax runs", Table: webRunTable(s.Now, rows)}
 	if len(w.Runs) == 0 {
-		runs.Empty, runs.Command = "No ax runs yet", "ax plan TASK"
+		runs.Empty, runs.Command = "No runs yet", "ax plan -- TASK"
 	}
-	return []webGroup{now, sessions, runs, webAwake(s.Now, w.Awake), webResearch(w.Briefs)}
+	return []webGroup{now, sessions, runs, webAwake(s.Now, w.Awake)}
 }
 
 func webWorkTable(s usage.Snapshot, rows agentRows) *webTable {
@@ -58,21 +55,38 @@ func webWorkTable(s usage.Snapshot, rows agentRows) *webTable {
 	}
 	table := webDataTable(webColumn{Title: "Session"}, webColumn{Title: "State"}, webColumn{Title: "Harness"},
 		webColumn{Title: "Project"}, webColumn{Title: "Model"},
-		webColumn{Title: "Cost", Right: true}, webColumn{Title: "Time in state", Right: true})
+		webColumn{Title: "API value", Right: true}, webColumn{Title: "Time in state", Right: true})
 	for i, row := range rows.sessions {
 		cost, since := "", ""
 		if row.Requests > 0 {
-			cost = report.CostCell(row.Priced, row.Cost, true)
+			cost = row.CostText(true)
 		}
 		if !row.Since.IsZero() {
 			since = report.Span(s.Now.Sub(row.Since))
 		}
 		entry := table.addRow(rows.drill(i), report.ShortID(row.Session), string(row.State), report.HarnessName(s, row.Harness),
 			report.ProjectName(row.Project), row.Model, cost, since)
+		entry.Age = webAge(s.Now, row.Last)
+		entry.Description = report.ProviderName(row.Provider)
+		if row.Account != "" {
+			if entry.Description != "" {
+				entry.Description += " · "
+			}
+			entry.Description += compactAccount(s, row.Account)
+		}
 		entry.number(5, row.Cost)
 		entry.number(6, s.Now.Sub(row.Since).Seconds())
 	}
 	return table
+}
+
+func compactAccount(s usage.Snapshot, key string) string {
+	for _, a := range s.Accounts {
+		if a.Key == key && a.Nickname != "" {
+			return report.Clean(a.Nickname)
+		}
+	}
+	return report.AccountLabel(s, key)
 }
 
 func webRunTable(now time.Time, rows agentRows) *webTable {
@@ -87,7 +101,7 @@ func webRunTable(now time.Time, rows agentRows) *webTable {
 		if run.Steps.Total > 0 {
 			steps = report.Count(run.Steps.Done) + " of " + report.Count(run.Steps.Total)
 		}
-		entry := table.addRow(rows.drill(i+len(rows.sessions)), run.Task, string(run.State),
+		entry := table.addRow(rows.drill(i+len(rows.sessions)), run.Task, runState(run),
 			report.ProjectName(run.Project), run.Host, steps, webAge(now, run.Updated))
 		if run.Steps.Total > 0 {
 			entry.number(4, float64(run.Steps.Done)/float64(run.Steps.Total))
@@ -124,19 +138,6 @@ func webAwake(now time.Time, a awake.State) webGroup {
 	return g
 }
 
-func webResearch(briefs []activity.Brief) webGroup {
-	g := webGroup{Title: "Research"}
-	if len(briefs) == 0 {
-		g.Empty, g.Command = "No saved research", "ax research QUESTION"
-		return g
-	}
-	g.Table = webDataTable(webColumn{Title: "Project"}, webColumn{Title: "Brief"}, webColumn{Title: "Question"})
-	for _, brief := range briefs {
-		g.Table.addRow(drill{}, report.ProjectName(brief.Project), brief.ID, brief.Question)
-	}
-	return g
-}
-
 func webAge(now, then time.Time) string {
 	if then.IsZero() {
 		return ""
@@ -158,6 +159,10 @@ func webWorkGroups(s usage.Snapshot, row report.WorkRow) []webGroup {
 	g := webGroup{Title: "Session"}
 	g.fact("Harness", report.HarnessName(s, row.Harness))
 	g.fact("Session", row.Session)
+	g.fact("Provider", report.ProviderName(row.Provider))
+	if row.Account != "" {
+		g.fact("Account", report.AccountLabel(s, row.Account))
+	}
 	g.fact("Project", row.Project)
 	g.fact("Model", row.Model)
 	g.fact("State", string(row.State))
@@ -165,7 +170,7 @@ func webWorkGroups(s usage.Snapshot, row report.WorkRow) []webGroup {
 		g.fact("Time in state", report.Span(s.Now.Sub(row.Since)))
 	}
 	if row.Subagents > 0 {
-		g.fact("Subagents", report.Count(row.Subagents))
+		g.fact("Subagents finished", report.Count(row.Subagents))
 	}
 	g.fact("Last report", webAge(s.Now, row.Seen))
 	out := []webGroup{g}
@@ -187,20 +192,60 @@ func webRunDetail(s usage.Snapshot, runs []activity.Run, id string) []webGroup {
 		if run.ID != id {
 			continue
 		}
-		g := webGroup{Title: "Run", Description: report.Clean(run.Task), Command: run.Next}
-		g.fact("Run ID", run.ID)
-		g.fact("State", string(run.State))
-		g.fact("Project", run.Project)
-		g.fact("Host", run.Host)
-		g.fact("Started", webAge(s.Now, run.Started))
-		g.fact("Updated", webAge(s.Now, run.Updated))
+		g := webGroup{Description: report.Clean(run.Task), Command: run.Next}
+		g.fact("State", runState(run))
+		g.fact("Project", report.ProjectName(run.Project))
+		g.fact("Host", report.HarnessName(s, run.Host))
+		source := webGroup{Title: "Run details", Collapsed: true}
+		source.fact("Project directory", run.Project)
+		source.fact("Started", webAge(s.Now, run.Started))
+		source.fact("Updated", webAge(s.Now, run.Updated))
+		source.fact("Source", "Run record in the project's ax state")
 		if run.Steps.Total > 0 {
 			g.metric("Completed", report.Count(run.Steps.Done)+" of "+report.Count(run.Steps.Total), "")
-			g.metric("Running", report.Count(run.Steps.Running), "")
+			if run.Active {
+				g.metric("Running", report.Count(run.Steps.Running), "")
+			}
 			g.metric("Failed", report.Count(run.Steps.Failed), "")
 		}
 		g.note(run.Error, "bad")
-		return []webGroup{g, {Title: "Sources", Description: "The run record in the project's ax state"}}
+		groups := []webGroup{g}
+		if len(run.Assignments) > 0 {
+			groups = append(groups, webAssignments(run))
+		}
+		return append(groups, source)
 	}
 	return nil
+}
+
+func runState(run activity.Run) string {
+	if run.State == activity.RunRunning && !run.Active {
+		return string(activity.RunInterrupted)
+	}
+	return string(run.State)
+}
+
+func webAssignments(run activity.Run) webGroup {
+	table := webDataTable(webColumn{Title: "Assignment"}, webColumn{Title: "State"}, webColumn{Title: "Model"}, webColumn{Title: "Effort"})
+	for _, a := range run.Assignments {
+		model := a.Model.ID
+		if a.Model.Provider != "" && model != "" && !strings.HasPrefix(model, a.Model.Provider+"/") {
+			model = a.Model.Provider + "/" + model
+		}
+		state := a.State
+		if state == "running" && !run.Active && run.State == activity.RunRunning {
+			state = string(activity.RunInterrupted)
+		}
+		entry := table.addRow(drill{}, a.ID, state, cmp.Or(model, "—"), cmp.Or(a.Model.Effort, "—"))
+		if a.Wave > 0 {
+			entry.Description = "Wave " + report.Count(a.Wave)
+		}
+		if a.Owner != "" {
+			if entry.Description != "" {
+				entry.Description += " · "
+			}
+			entry.Description += report.Clean(a.Owner)
+		}
+	}
+	return webGroup{Title: "Assignments", Table: table}
 }

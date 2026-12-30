@@ -1,4 +1,4 @@
-import {button, element, heading} from "./dom.js";
+import {button, copyButton, element, heading} from "./dom.js";
 import {icon} from "./icons.js";
 export {settingsView} from "./settings.js";
 
@@ -142,7 +142,7 @@ function linkedText(value, href) {
   return document.createTextNode(value);
 }
 
-function definitionList(values, className) {
+export function definitionList(values, className) {
   const list = element("dl", className);
   for (const {label, value, tone, href} of values) {
     const pair = element("div");
@@ -167,12 +167,12 @@ function timestampNode(timestamp, label) {
   return node;
 }
 
-function groupWindow(window) {
+export function groupWindow(window) {
   const item = element("li", "group-window");
   const label = window.label || window.span;
   const labelRow = element("div", "window-heading");
-  labelRow.append(element("strong", "", label || "Limit window"));
-  if (window.span && window.span !== label) labelRow.append(element("span", "window-span", window.span));
+  labelRow.append(element("strong", "", heading(label || "Limit window")));
+  if (window.span && window.span !== label && !["5-hour", "weekly"].includes(label)) labelRow.append(element("span", "window-span", window.span));
   if (Number.isFinite(window.used)) {
     labelRow.append(element("span", "", new Intl.NumberFormat(undefined, {style: "percent", maximumFractionDigits: 1}).format(window.used) + " used"));
     const meter = element("meter");
@@ -192,7 +192,7 @@ function groupWindow(window) {
   return item;
 }
 
-function groupCredit(credit) {
+export function groupCredit(credit) {
   const item = element("li");
   item.append(element("span", "", credit.label || credit.kind), element("strong", "", credit.value));
   if (credit.expiry) item.append(element("span", "credit-expiry", credit.expiry));
@@ -206,15 +206,16 @@ function groupNote(note) {
   return item;
 }
 
-function listOf(values, className, create) {
+export function listOf(values, className, create) {
   const list = element("ul", className);
   list.append(...values.map(create));
   return list;
 }
 
 function groupPanel(group, open, level, path) {
-  const section = element(group.title ? "section" : "div", "view-group");
-  if (group.title) section.append(element("h" + Math.min(level, 6), "", group.title));
+  const section = element(group.collapsed ? "details" : group.title ? "section" : "div", "view-group");
+  if (group.collapsed) section.append(element("summary", "", group.title));
+  else if (group.title) section.append(element("h" + Math.min(level, 6), "", group.title));
   if (group.description) section.append(element("p", "group-description", group.description));
   if (group.metrics?.length) section.append(definitionList(group.metrics, "group-metrics"));
   if (group.facts?.length) section.append(definitionList(group.facts, "group-facts"));
@@ -226,7 +227,8 @@ function groupPanel(group, open, level, path) {
   if (group.empty) section.append(element("p", "empty", group.empty));
   if (group.command) {
     const command = element("p", "group-command");
-    command.append(element("code", "", group.command));
+    const text = element("code", "", group.command);
+    command.append(text, copyButton(text));
     section.append(command);
   }
   if (group.dimension) section.append(detailButton(group.action || "View details", group, open, "group-details"));

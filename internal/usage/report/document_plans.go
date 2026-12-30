@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 type windowObject struct {
@@ -181,7 +181,7 @@ func plansOf(plans []usage.Plan) []planObject {
 
 // planDataOf says where the tier catalog comes from and how old it is.
 func planDataOf(stale bool) planData {
-	data := planData{AsOf: provider.AsOf, Stale: stale, Sources: map[string][]string{}}
+	data := planData{AsOf: provider.AsOf(), Stale: stale, Sources: map[string][]string{}}
 	for _, catalog := range provider.Catalogs() {
 		urls := []string{}
 		for _, source := range catalog.Sources {

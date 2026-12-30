@@ -18,7 +18,7 @@ import (
 func (x *execution) assignment(ctx context.Context, a core.Assignment, owned, lastFinding, evidence string) (result session, err error) {
 	o, work, path := x.opts, x.work, x.path
 	dir := work
-	mayEdit := x.writes && writable(a.Role)
+	mayEdit := x.writes && a.MayWrite()
 	if mayEdit {
 		tmp, e := os.MkdirTemp(path, "worker-*")
 		if e != nil {
@@ -35,8 +35,7 @@ func (x *execution) assignment(ctx context.Context, a core.Assignment, owned, la
 		dir = tmp
 	}
 	children := x.children[a.ID]
-	packetResearch := x.plan.ResearchID != "" && isResearchWorkflow(x.plan.Workflow) && a.Role == "researcher" || x.group != nil
-	prompt := x.assignmentPrompt(a, owned, lastFinding, evidence, children, packetResearch)
+	prompt := x.assignmentPrompt(a, owned, lastFinding, evidence, children)
 	if a.Role == "reviewer" {
 		review, note, remove, err := reviewWorkspace(ctx, work, path, x.cp.Base, x.writes || x.cp.ReviewInput != "")
 		if err != nil {
@@ -64,11 +63,6 @@ func (x *execution) assignment(ctx context.Context, a core.Assignment, owned, la
 	if err != nil {
 		return session{}, err
 	}
-	if packetResearch {
-		if err := x.readResearchReply(a, &s); err != nil {
-			return session{}, err
-		}
-	}
 	if err := x.interpretReply(a, &s, children); err != nil {
 		return session{}, err
 	}
@@ -82,7 +76,7 @@ func (x *execution) assignment(ctx context.Context, a core.Assignment, owned, la
 
 // assignmentPrompt is the model's instruction: the plan's prompt plus what this
 // role needs to know about its scope, children, evidence and findings.
-func (x *execution) assignmentPrompt(a core.Assignment, owned, lastFinding, evidence string, children []string, packetResearch bool) string {
+func (x *execution) assignmentPrompt(a core.Assignment, owned, lastFinding, evidence string, children []string) string {
 	p := x.plan
 	prompt := core.AssignmentPrompt(p, a, children)
 	if evidence != "" {
@@ -93,12 +87,6 @@ func (x *execution) assignmentPrompt(a core.Assignment, owned, lastFinding, evid
 	}
 	if len(children) > 0 {
 		prompt += "\nReturn only JSON with an assignments object. Map each of these IDs to one distinct behavior, owned files or interface, and check. Do not launch workers. IDs: " + strings.Join(children, ", ")
-		if p.Workflow == "research" {
-			prompt += "\nAssign distinct research questions or independent cross-checks. Quote the relevant project constraints in each assignment and identify evidence that would answer it."
-		}
-	}
-	if packetResearch {
-		prompt += x.researchInstruction(a)
 	}
 	if a.Role == "reviewer" {
 		prompt += "\nReturn only JSON with a findings array of short strings. Return an empty array if clear."

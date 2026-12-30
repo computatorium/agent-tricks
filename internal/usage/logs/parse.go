@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"agenttricks/internal/usage/provider"
+	"agenttricks/internal/provider"
 )
 
 // record is one parsed request as kept in the cache. It is flat and uses short

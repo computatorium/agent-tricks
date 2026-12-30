@@ -23,9 +23,13 @@ func rankingWidget(s usage.Snapshot, by report.By, empty string) WidgetData {
 		}
 		row := item.Row
 		result := WidgetRow{Target: widgetTarget(usage.Dimension(by), item.Key), Label: name, Detail: report.Tokens(row.Tokens()) + " tokens", Value: row.Cost, Unit: unitMoney}
-		if by == report.ByModel && row.Priced == usage.PricedNone && row.Cost == 0 {
+		if row.Priced == usage.PricedNone {
 			result.Detail += " · unpriced"
 			result.Unit = ""
+		} else if row.UnpricedRequests > 0 {
+			result.Detail += " · " + report.Count(row.UnpricedRequests) + " unpriced " + report.Plural(row.UnpricedRequests, "request")
+		} else if row.Priced == usage.PricedApprox {
+			result.Detail += " · estimated"
 		}
 		data.Rows = append(data.Rows, result)
 	}
@@ -146,7 +150,7 @@ func sessionsWidget(s usage.Snapshot) WidgetData {
 	data := WidgetData{}
 	for _, row := range rows[:min(len(rows), widgetRowLimit)] {
 		data.Rows = append(data.Rows, WidgetRow{
-			Target: widgetTarget(usage.DimSession, row.ID), Label: report.ProjectName(row.Project), Detail: report.HarnessName(s, row.Harness) + " · " + row.Model,
+			Target: widgetTarget(usage.DimSession, sessionValue(row)), Label: report.ProjectName(row.Project), Detail: report.HarnessName(s, row.Harness) + " · " + row.Model,
 			Value: float64(row.Requests), Unit: report.Plural(row.Requests, "request"),
 		})
 	}

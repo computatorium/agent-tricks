@@ -89,7 +89,6 @@ func (p Plan) selectPrompts(source prompts.Set) prompts.Set {
 	}
 	addFrame("frame.execution")
 	addFrame("frame.conditional")
-	addFrame("frame.research-evidence")
 	addFrame("frame.root-reviewer")
 	seenRoles := make(map[string]bool)
 	addAssignment := func(a Assignment) {

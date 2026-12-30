@@ -338,7 +338,13 @@ func TestUsageDirs(t *testing.T) {
 	b := newBed(t, "linux")
 	b.add("claude", "work")
 	b.add("codex", "side")
-	dirs, err := b.m.UsageDirs()
+	registered, err := b.m.UsageAccounts()
+	dirs := map[string][]string{}
+	for _, a := range registered {
+		if !a.Default() {
+			dirs[a.Harness] = append(dirs[a.Harness], a.Dir)
+		}
+	}
 	if err != nil || len(dirs["claude"]) != 1 || dirs["claude"][0] != b.path(".claude-work") || dirs["codex"][0] != b.path(".codex-side") {
 		t.Errorf("UsageDirs = %v, %v", dirs, err)
 	}

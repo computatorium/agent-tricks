@@ -1,0 +1,690 @@
+{
+  "role_efforts": {
+    "builder": "medium",
+    "coordinator": "medium",
+    "fixer": "medium",
+    "integrator": "high",
+    "orchestrator": "high",
+    "reviewer": "high"
+  },
+  "profiles": {
+    "reasoning": {
+      "parameter": "reasoning.effort",
+      "efforts": {
+        "high": "high",
+        "low": "low",
+        "medium": "medium",
+        "xhigh": "xhigh"
+      }
+    },
+    "output_config": {
+      "parameter": "output_config.effort",
+      "efforts": {
+        "high": "high",
+        "low": "low",
+        "medium": "medium",
+        "xhigh": "xhigh"
+      }
+    },
+    "thinking": {
+      "parameter": "thinking_level",
+      "efforts": {
+        "high": "high",
+        "low": "low",
+        "medium": "medium"
+      }
+    },
+    "reasoning_max": {
+      "parameter": "reasoning_effort",
+      "efforts": {
+        "high": "high",
+        "low": "low",
+        "medium": "high",
+        "xhigh": "max"
+      }
+    }
+  },
+  "providers": [
+    {
+      "docs": "https://cursor.com/docs/cli/reference/models",
+      "id": "cursor",
+      "defaults": {
+        "builder": "auto",
+        "coordinator": "auto",
+        "fixer": "auto",
+        "integrator": "auto",
+        "orchestrator": "auto",
+        "reviewer": "auto"
+      },
+      "models": [
+        {
+          "id": "auto",
+          "family": "auto",
+          "name": "Auto"
+        }
+      ]
+    },
+    {
+      "docs": "https://developers.openai.com/api/docs/models",
+      "id": "openai",
+      "defaults": {
+        "builder": "sol",
+        "coordinator": "sol",
+        "fixer": "luna",
+        "integrator": "astra",
+        "orchestrator": "astra",
+        "reviewer": "sol"
+      },
+      "placement": {
+        "small": [
+          "luna"
+        ],
+        "top": [
+          "astra"
+        ],
+        "stronger": "astra",
+        "lighter": "luna"
+      },
+      "models": [
+        {
+          "id": "gpt-6.2-astra",
+          "family": "astra",
+          "name": "Astra 6.2",
+          "openrouter_id": "openai/gpt-6.2-astra",
+          "profile": "reasoning",
+          "release_date": "2026-11-17"
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "family": "sol",
+          "name": "Sol 6.2",
+          "openrouter_id": "openai/gpt-6.2-sol",
+          "profile": "reasoning",
+          "release_date": "2026-11-17"
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "family": "terra",
+          "name": "Terra 6.1",
+          "profile": "reasoning",
+          "release_date": "2026-10-26"
+        },
+        {
+          "id": "gpt-6-luna",
+          "family": "luna",
+          "name": "Luna 6",
+          "openrouter_id": "openai/gpt-6-luna",
+          "profile": "reasoning",
+          "release_date": "2026-09-22"
+        }
+      ]
+    },
+    {
+      "docs": "https://platform.claude.com/docs/en/models/overview",
+      "id": "anthropic",
+      "defaults": {
+        "builder": "sonnet",
+        "coordinator": "sonnet",
+        "fixer": "sonnet",
+        "integrator": "fable",
+        "orchestrator": "fable",
+        "reviewer": "opus"
+      },
+      "placement": {
+        "small": [
+          "haiku"
+        ],
+        "top": [
+          "opus",
+          "fable",
+          "mythos"
+        ],
+        "stronger": "opus",
+        "lighter": "haiku"
+      },
+      "rules": [
+        {
+          "family": "fable",
+          "prefix": "claude-",
+          "variant": "fable"
+        },
+        {
+          "family": "sonnet",
+          "prefix": "claude-",
+          "variant": "sonnet"
+        },
+        {
+          "family": "opus",
+          "prefix": "claude-",
+          "variant": "opus"
+        },
+        {
+          "family": "haiku",
+          "prefix": "claude-",
+          "variant": "haiku"
+        },
+        {
+          "family": "mythos",
+          "prefix": "claude-",
+          "variant": "mythos"
+        }
+      ],
+      "models": [
+        {
+          "id": "claude-fable-5-2",
+          "family": "fable",
+          "name": "Fable 5.2",
+          "immutable": true,
+          "openrouter_id": "anthropic/claude-fable-5.2",
+          "profile": "output_config",
+          "release_date": "2026-11-09"
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "family": "sonnet",
+          "name": "Sonnet 5.5",
+          "immutable": true,
+          "openrouter_id": "anthropic/claude-sonnet-5.5",
+          "aliases": [
+            "sonnet"
+          ],
+          "profile": "output_config",
+          "release_date": "2026-09-28"
+        },
+        {
+          "id": "claude-opus-5-5",
+          "family": "opus",
+          "name": "Opus 5.5",
+          "immutable": true,
+          "openrouter_id": "anthropic/claude-opus-5.5",
+          "aliases": [
+            "opus"
+          ],
+          "profile": "output_config",
+          "release_date": "2026-09-22"
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "family": "haiku",
+          "name": "Haiku 5.5",
+          "immutable": true,
+          "aliases": [
+            "haiku"
+          ],
+          "profile": "output_config",
+          "release_date": "2026-10-07"
+        },
+        {
+          "id": "claude-mythos-5-2",
+          "family": "mythos",
+          "name": "Mythos 5.2",
+          "immutable": true,
+          "restricted": true,
+          "profile": "output_config",
+          "release_date": "2026-11-09"
+        }
+      ]
+    },
+    {
+      "docs": "https://aistudio.google.com/docs/models",
+      "id": "google",
+      "defaults": {
+        "builder": "argon",
+        "coordinator": "argon",
+        "fixer": "hydrogen",
+        "integrator": "carbon",
+        "orchestrator": "carbon",
+        "reviewer": "argon"
+      },
+      "placement": {
+        "small": [
+          "hydrogen",
+          "gemini-flash",
+          "gemini-flash-lite"
+        ],
+        "top": [
+          "carbon"
+        ],
+        "stronger": "carbon",
+        "lighter": "hydrogen"
+      },
+      "rules": [
+        {
+          "family": "carbon",
+          "prefix": "gemini-",
+          "variant": "carbon"
+        },
+        {
+          "family": "argon",
+          "prefix": "gemini-",
+          "variant": "argon"
+        },
+        {
+          "family": "hydrogen",
+          "prefix": "gemini-",
+          "variant": "hydrogen"
+        },
+        {
+          "family": "gemini-flash-lite",
+          "prefix": "gemini-",
+          "variant": "flash-lite"
+        },
+        {
+          "family": "gemini-flash",
+          "prefix": "gemini-",
+          "variant": "flash"
+        }
+      ],
+      "models": [
+        {
+          "id": "gemini-4-carbon",
+          "family": "carbon",
+          "name": "Gemini 4 Carbon",
+          "openrouter_id": "google/gemini-4-carbon",
+          "profile": "thinking"
+        },
+        {
+          "id": "gemini-4-argon",
+          "family": "argon",
+          "name": "Gemini 4 Argon",
+          "openrouter_id": "google/gemini-4-argon",
+          "profile": "thinking"
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "family": "hydrogen",
+          "name": "Gemini 4 Hydrogen",
+          "openrouter_id": "google/gemini-4-hydrogen",
+          "effort_parameter": "thinking_level",
+          "efforts": {
+            "high": "high",
+            "low": "low",
+            "medium": "medium",
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "family": "gemini-flash",
+          "name": "Gemini 3.8 Flash",
+          "openrouter_id": "google/gemini-3.8-flash",
+          "profile": "thinking"
+        },
+        {
+          "id": "gemini-3.5-flash-lite",
+          "family": "gemini-flash-lite",
+          "name": "Gemini 3.5 Flash Lite",
+          "profile": "thinking",
+          "release_date": "2026-07-21"
+        },
+        {
+          "id": "gemini-3.8-flash-low",
+          "effort_parameter": "model",
+          "efforts": {
+            "low": "low"
+          }
+        },
+        {
+          "id": "gemini-3.8-flash-medium",
+          "effort_parameter": "model",
+          "efforts": {
+            "medium": "medium"
+          }
+        },
+        {
+          "id": "gemini-3.8-flash-high",
+          "effort_parameter": "model",
+          "efforts": {
+            "high": "high"
+          }
+        }
+      ]
+    },
+    {
+      "docs": "https://www.alibabacloud.com/help/en/model-studio/models",
+      "id": "alibaba",
+      "name": "Alibaba Cloud",
+      "defaults": {
+        "builder": "plus",
+        "coordinator": "plus",
+        "fixer": "flash",
+        "integrator": "max",
+        "orchestrator": "max",
+        "reviewer": "max"
+      },
+      "placement": {
+        "small": [
+          "flash"
+        ],
+        "top": [
+          "max"
+        ],
+        "stronger": "max",
+        "lighter": "flash"
+      },
+      "rules": [
+        {
+          "family": "max",
+          "prefix": "qwen",
+          "variant": "max"
+        },
+        {
+          "family": "plus",
+          "prefix": "qwen",
+          "variant": "plus"
+        },
+        {
+          "family": "flash",
+          "prefix": "qwen",
+          "variant": "flash"
+        }
+      ],
+      "models": [
+        {
+          "id": "qwen4-max",
+          "family": "max",
+          "name": "Qwen4 Max",
+          "openrouter_id": "qwen/qwen4-max",
+          "effort_parameter": "reasoning.effort",
+          "efforts": {
+            "high": "high",
+            "low": "low",
+            "medium": "high",
+            "xhigh": "xhigh"
+          }
+        },
+        {
+          "id": "qwen3.7-plus",
+          "family": "plus",
+          "name": "Qwen3.7 Plus",
+          "openrouter_id": "qwen/qwen3.7-plus",
+          "effort_parameter": "enable_thinking",
+          "efforts": {
+            "high": "true",
+            "low": "false",
+            "medium": "true"
+          }
+        },
+        {
+          "id": "qwen3.8-flash",
+          "family": "flash",
+          "name": "Qwen3.8 Flash",
+          "openrouter_id": "qwen/qwen3.8-flash",
+          "effort_parameter": "reasoning.effort",
+          "efforts": {
+            "high": "xhigh",
+            "low": "low",
+            "medium": "medium",
+            "xhigh": "xhigh"
+          }
+        }
+      ]
+    },
+    {
+      "docs": "https://api-docs.deepseek.com/quick_start/pricing",
+      "id": "deepseek",
+      "defaults": {
+        "builder": "pro",
+        "coordinator": "flash",
+        "fixer": "flash",
+        "integrator": "pro",
+        "orchestrator": "pro",
+        "reviewer": "pro"
+      },
+      "placement": {
+        "small": [
+          "flash"
+        ],
+        "top": [
+          "pro"
+        ],
+        "stronger": "pro",
+        "lighter": "flash"
+      },
+      "rules": [
+        {
+          "family": "pro",
+          "prefix": "deepseek-",
+          "variant": "pro"
+        },
+        {
+          "family": "flash",
+          "prefix": "deepseek-",
+          "variant": "flash"
+        }
+      ],
+      "models": [
+        {
+          "id": "deepseek-v4-pro",
+          "family": "pro",
+          "name": "DeepSeek V4 Pro",
+          "snapshot": "DeepSeek-V4-Pro-0813",
+          "openrouter_id": "deepseek/deepseek-v4-pro",
+          "profile": "reasoning_max"
+        },
+        {
+          "id": "deepseek-flash",
+          "family": "flash",
+          "name": "DeepSeek Flash",
+          "snapshot": "DeepSeek-V4.1-Flash-1017",
+          "openrouter_id": "deepseek/deepseek-v4.1-flash",
+          "profile": "reasoning_max"
+        }
+      ]
+    },
+    {
+      "docs": "https://docs.mistral.ai/models",
+      "id": "mistral",
+      "defaults": {
+        "builder": "small",
+        "coordinator": "small",
+        "fixer": "small",
+        "integrator": "large",
+        "orchestrator": "large",
+        "reviewer": "large"
+      },
+      "placement": {
+        "small": [
+          "small"
+        ],
+        "top": [
+          "large"
+        ],
+        "stronger": "large",
+        "lighter": "small"
+      },
+      "rules": [
+        {
+          "family": "large",
+          "prefix": "mistral-",
+          "variant": "large"
+        },
+        {
+          "family": "small",
+          "prefix": "mistral-",
+          "variant": "small"
+        }
+      ],
+      "models": [
+        {
+          "id": "mistral-large-4-0",
+          "family": "large",
+          "name": "Mistral Large 4",
+          "preview": true,
+          "openrouter_id": "mistralai/mistral-large-4-0",
+          "effort_parameter": "reasoning_effort",
+          "efforts": {
+            "high": "high",
+            "low": "low",
+            "medium": "medium"
+          },
+          "aliases": [
+            "mistral-large-4"
+          ]
+        },
+        {
+          "id": "mistral-small-2603",
+          "family": "small",
+          "name": "Mistral Small 4",
+          "immutable": true,
+          "openrouter_id": "mistralai/mistral-small-2603",
+          "effort_parameter": "reasoning_effort",
+          "efforts": {
+            "high": "high",
+            "low": "none",
+            "medium": "high"
+          }
+        }
+      ]
+    },
+    {
+      "docs": "https://docs.x.ai/developers/models/grok-4.7",
+      "id": "xai",
+      "defaults": {
+        "builder": "grok",
+        "coordinator": "grok",
+        "fixer": "grok",
+        "integrator": "grok",
+        "orchestrator": "grok",
+        "reviewer": "grok"
+      },
+      "rules": [
+        {
+          "family": "grok",
+          "prefix": "grok-"
+        }
+      ],
+      "models": [
+        {
+          "id": "grok-4.7",
+          "family": "grok",
+          "name": "Grok 4.7",
+          "openrouter_id": "x-ai/grok-4.7",
+          "effort_parameter": "reasoning_effort",
+          "efforts": {
+            "high": "high",
+            "low": "low",
+            "medium": "medium",
+            "xhigh": "xhigh"
+          }
+        }
+      ]
+    },
+    {
+      "docs": "https://zcode.z.ai/en/docs/configuration",
+      "id": "zai",
+      "defaults": {
+        "builder": "glm",
+        "coordinator": "glm-flash",
+        "fixer": "glm-flash",
+        "integrator": "glm",
+        "orchestrator": "glm",
+        "reviewer": "glm"
+      },
+      "placement": {
+        "small": [
+          "glm-flash"
+        ],
+        "top": [],
+        "stronger": "glm",
+        "lighter": "glm-flash"
+      },
+      "rules": [
+        {
+          "family": "glm-flash",
+          "prefix": "glm-",
+          "variant": "flash"
+        },
+        {
+          "family": "glm",
+          "prefix": "glm-"
+        }
+      ],
+      "models": [
+        {
+          "id": "glm-5.3",
+          "family": "glm",
+          "name": "GLM-5.3",
+          "openrouter_id": "z-ai/glm-5.3",
+          "profile": "reasoning_max"
+        },
+        {
+          "id": "glm-5.3-flash",
+          "family": "glm-flash",
+          "name": "GLM-5.3-Flash",
+          "openrouter_id": "z-ai/glm-5.3-flash",
+          "profile": "reasoning_max"
+        }
+      ]
+    },
+    {
+      "docs": "https://platform.kimi.ai/docs/models",
+      "id": "moonshot",
+      "name": "Moonshot",
+      "defaults": {
+        "builder": "k3",
+        "coordinator": "k2.6",
+        "fixer": "k2.6",
+        "integrator": "k3",
+        "orchestrator": "k3",
+        "reviewer": "k3"
+      },
+      "placement": {
+        "small": [
+          "k2.6"
+        ],
+        "top": [
+          "k3"
+        ],
+        "stronger": "k3",
+        "lighter": "k2.6"
+      },
+      "rules": [
+        {
+          "family": "k3",
+          "major": "k3",
+          "prefix": "kimi-"
+        },
+        {
+          "family": "k3",
+          "major": "k3",
+          "prefix": "kimi-",
+          "variant": "pro"
+        },
+        {
+          "family": "k2.6",
+          "major": "k2.6",
+          "prefix": "kimi-"
+        }
+      ],
+      "models": [
+        {
+          "id": "kimi-k3",
+          "family": "k3",
+          "name": "Kimi K3",
+          "openrouter_id": "moonshotai/kimi-k3",
+          "profile": "reasoning_max"
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "family": "k3",
+          "name": "Kimi K3.1 Pro",
+          "profile": "reasoning_max",
+          "release_date": "2026-10-23"
+        },
+        {
+          "id": "kimi-k2.6",
+          "family": "k2.6",
+          "name": "Kimi K2.6",
+          "openrouter_id": "moonshotai/kimi-k2.6",
+          "effort_parameter": "thinking.type",
+          "efforts": {
+            "high": "enabled",
+            "low": "disabled",
+            "medium": "enabled"
+          }
+        }
+      ]
+    }
+  ]
+}

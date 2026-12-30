@@ -24,7 +24,6 @@ var traits = map[string]roleTraits{
 	"orchestrator": {"splits the task, briefs its agents, accepts their work", writesNothing, true},
 	"coordinator":  {"splits its slice, briefs its agents, accepts their work", writesNothing, true},
 	"builder":      {"implements its part of the task", writesCheckout, true},
-	"researcher":   {"gathers evidence and cites it", writesNothing, false},
 	"reviewer":     {"reviews the candidate and reports findings", writesNothing, false},
 	"fixer":        {"repairs the findings it is given", writesCheckout, true},
 	"integrator":   {"merges the revisions into one candidate", writesIntegrate, true},
@@ -36,6 +35,13 @@ var phaseDoes = map[string]string{
 	"fix":                "repairs accepted findings",
 	"direct-fix":         "repairs its assigned findings",
 	"integrate":          "merges the revisions into one candidate",
+}
+
+// MayWrite also respects read-only previews. Older saved plans did not
+// include a write scope, so the role remains the upper bound.
+func (a Assignment) MayWrite() bool {
+	t, ok := traits[a.Role]
+	return ok && t.writes != writesNothing && a.Writes != string(writesNothing)
 }
 
 // describe fills what an assignment does, may write and is checked by.

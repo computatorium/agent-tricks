@@ -16,10 +16,10 @@ still need confirmation as "unverified".
   ax usage activity      what other sessions and ax runs are doing now
   ax usage tips          the overview's tips, as a list
   ax usage setup         each harness's status; at a terminal it offers the
-                         sign-in command for a harness with no usage. Offline ax
-                         prints the command without launching it
+                         sign-in command for a harness with no usage. Offline,
+                         ax prints the command without launching it
   ax usage clean         delete the usage cache
-  ax dash                live terminal dashboard, or a plain overview when piped
+  ax dash                live terminal dashboard, plain overview when piped
   ax dash --json         usage snapshot for scripts
   ax dash web            serve the dashboard and print a private local URL
   ax dash web --offline  use local data without querying provider accounts
@@ -35,7 +35,7 @@ outside a report. If the logs cannot establish whether a bill covers a request,
 its estimate appears separately as unattributed usage.
 
 Sources live in detail views (Enter on a row, or i on the plans screen) and in
---json, never inline; the card and the tables show the figures and nothing else.
+--json. The card and tables show the figures.
 The one exception is a condition that needs action, such as a failed account
 query or stale facts, which shows as a single warning line.
 
@@ -45,9 +45,19 @@ Open the URL printed by ax dash web (also ax dash --web) in a browser on this
 computer. Keep the command running while the page is open. Ctrl-C stops the
 server. Range and filter flags set the starting view in either dashboard.
 
-Choose Edit layout on the web overview, or press w on the terminal overview.
-The automatic layout uses the harnesses, accounts, activity and limits ax
-finds. Saving a layout pins widget order, size and visibility in dash.layout.
+The browser has five tabs, including on narrow screens.
+
+  Agents       Open an active session or run to see who is working or waiting.
+  Plan team    Preview assignments, costs and checks. Copy the plan, expand or
+               run command into a terminal. Preview runs no agents or checks.
+  Usage        See totals or break them down by provider, model, session or
+               project. Select a period, provider and account or use Search.
+  Accounts     Open a login under its provider, compare logins or choose Limits
+               for weekly forecasts, confidence and resets when available.
+  Settings     Search by name or key and edit user settings.
+
+Choose Edit layout under Usage in the browser, or press w on the terminal
+overview. Saving pins widget order, size and visibility in dash.layout.
 Other open dashboards using the same settings pick up the change.
 In the terminal, use Up/Down to select a tile, Left/Right to size it, +/- to
 move it and Space to toggle visibility. Enter saves, Esc cancels and R
@@ -57,9 +67,8 @@ move handle, or focus the handle and press an arrow key. Home and End move it
 to the first or last position. Click the handle for move buttons. Change Size
 on a tile and choose Save layout. Reset to automatic lets ax choose again.
 
-On narrow screens, open the menu to switch screens. Select a table heading to
-sort it, then select it again to reverse the order. Close a detail window with
-Escape, the Close button, or a click on the dimmed background.
+Select a table heading to sort, then select it again to reverse the order.
+Close a detail window with Escape, Close or a click on the dimmed background.
 
 Compact tiles emphasize the leading value. Standard and wide tiles show
 more metrics or a larger chart. Tall and large tiles expose longer rankings
@@ -83,16 +92,16 @@ on usage.poll independently of local log updates.
 For example, ax config set dash.layout 'spend:wide,!trend:standard' --user
 moves Spend first and hides Spend trend. Omitted widgets use their defaults.
 
-Accounts includes configured login nicknames with no recorded billing data.
-Plans and limits leads with observed readings. Press i or select Show sources
-for plan comparisons and source notes. Provider billing rules are below.
+Accounts includes configured logins even when they have no billing data.
+Unassigned usage has no matching login. In the terminal, press i in Plans
+and limits for comparisons and sources. Provider billing rules are below.
 
 {{dashboard}}
 
 A setting changed on the settings screen is written to your user settings and
 applies at once.
 
-On every table screen and on the agents screen, Enter goes one level deeper
+In the terminal, Enter on a table or the agents screen goes one level deeper
 and Esc one level back: the table, then a detail pane with everything about
 the row (long text wrapped, sources last), then Enter again filters every
 screen to that row, matching it exactly. Esc then removes that filter, and
@@ -111,7 +120,7 @@ shows everything known about it, including the command that continues a run.
 
 --json carries the full data. It has one merged sessions list, each session
 with its hook state and its log figures, besides the runs, the keep-awake
-state, the research briefs and the notes.
+state and any notes.
 
 # Where the numbers come from
 
@@ -160,22 +169,28 @@ and plan notes only.
 
 # Prices and billing rules
 
-Each request is priced from the price table (ax help models): "exact" is the
-model's own list price, "approx" a base model's price, "recorded" the cost the
-harness logged, and "none" is counted but not costed.
+ax uses published rates from the model inventory (ax help models). The
+pricing status describes what ax could determine for a request.
 
-- Cached tokens follow the provider's rule: Anthropic prices reads and writes
-  (a one-hour write costs twice the input rate); OpenAI, DeepSeek and Moonshot
-  discount reads; Google prices reads and storage.
-- Long-context rates apply above the price row's own threshold: 272,000
-  tokens for OpenAI, 200,000 for Google and xAI.
-- Service tiers: Anthropic batch 0.5 and US-only 1.1; OpenAI flex 0.5 and
-  priority 2; Google batch and flex 0.5 and priority 1.8. The flex and
-  priority factors are unverified (2026-11-19). A tier without a published
-  figure is priced as standard.
-- Open Plans to see the windows and reset times available for your account.
-  Show sources gives the basis and date for each plan's pricing and limits.
-  usage.stale_after controls when ax flags old plan facts.
+  exact       The model has a published rate for the request.
+  approx      An estimate uses a related model, another route, a provider
+              multiplier or a fallback cache or service rate.
+  recorded    The harness logged a cost and there was no matching rate.
+  none        Tokens are counted, but the cost is unknown.
+
+A published zero counts as zero. A missing rate stays unknown. If only some
+requests have prices, the dashboard shows the known subtotal. With no known
+prices it shows a dash. Totals describe the charges ax can model from the
+log. Tool fees or special contract rates can change the actual bill.
+
+ax applies published context tiers to the whole request, including prompt
+cache reads and writes. It uses cache duration prices, batch rates and UTC
+pricing windows when available. A missing timestamp on a timed rate or an
+unsupported service tier makes the result an estimate.
+
+In Accounts, open Limits and choose Show sources to check the basis and
+date for plan fees and limits. usage.stale_after controls when ax flags
+old plan facts.
 
 # Paid and value
 

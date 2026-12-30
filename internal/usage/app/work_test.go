@@ -45,7 +45,7 @@ func TestUsageActivityJSONFields(t *testing.T) {
 	if err := json.Unmarshal(f.out.Bytes(), &doc); err != nil {
 		t.Fatalf("%v:\n%s", err, f.out.String())
 	}
-	for _, gone := range []string{"live", "recent_sessions"} {
+	for _, gone := range []string{"live", "recent_sessions", "briefs"} {
 		if _, ok := doc[gone]; ok {
 			t.Errorf("%s is still in the document; sessions holds each session once", gone)
 		}
@@ -53,14 +53,13 @@ func TestUsageActivityJSONFields(t *testing.T) {
 	var members struct {
 		Sessions []map[string]any `json:"sessions"`
 		Runs     []map[string]any `json:"runs"`
-		Briefs   []any            `json:"briefs"`
 		Hooks    []string         `json:"hooks"`
 		Awake    map[string]any   `json:"awake"`
 	}
 	if err := json.Unmarshal(f.out.Bytes(), &members); err != nil {
 		t.Fatal(err)
 	}
-	if len(members.Runs) != 1 || members.Briefs == nil || members.Hooks == nil || members.Awake == nil {
+	if len(members.Runs) != 1 || members.Hooks == nil || members.Awake == nil {
 		t.Errorf("overview members missing: %s", f.out.String())
 	}
 	if members.Runs[0]["next"] != "ax resume r1" {

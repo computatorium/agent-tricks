@@ -65,7 +65,7 @@ func TestRequiredParallel(t *testing.T) {
 func TestUsageLimitWarning(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	p := readinessPlan(8, "builder", "builder", "builder", "builder")
-	est := EstimatePlan(p, priced, nil)
+	est := estimateForTest(t, p, priced, nil)
 	facts := Facts{Git: true, Now: now, Limit: &LimitWindow{Label: "5-hour", Used: 0.5, Resets: now.Add(90 * time.Minute), CapacityUSD: 4}}
 	got := Preflight(p, facts, est)
 	if len(got) != 1 || got[0].Code != WarnUsageLimit {
@@ -99,12 +99,35 @@ func TestUsageLimitWarning(t *testing.T) {
 	}
 }
 
+func estimateForTest(t *testing.T, plan Plan, price PriceFn, tokens *Tokens) Estimates {
+	t.Helper()
+	est, err := EstimatePlan(plan, price, tokens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return est
+}
+
+func TestBundledPlanningEstimates(t *testing.T) {
+	model, err := defaults()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model.tokens(Assignment{}, nil) != model.Fallback {
+		t.Fatal("unknown role should use the medium-effort fallback")
+	}
+	model.Speed.Input = 0
+	if model.validate() == nil {
+		t.Fatal("zero input speed must not reach the planner")
+	}
+}
+
 func TestEstimatePlan(t *testing.T) {
 	p := readinessPlan(8, "builder", "reviewer")
 	p.Nodes[1].Wave = 2
 	p.Nodes[1].Conditional = true
 	p.Waves = 2
-	est := EstimatePlan(p, priced, nil)
+	est := estimateForTest(t, p, priced, nil)
 	if !est.Estimated || len(est.Assignments) != 3 || est.CostUSD == nil || est.Seconds <= 0 {
 		t.Fatalf("bad estimate %+v", est)
 	}
@@ -114,14 +137,14 @@ func TestEstimatePlan(t *testing.T) {
 	high := p
 	high.Nodes = append([]Assignment(nil), p.Nodes...)
 	high.Nodes[0].Model.Effort = "high"
-	if EstimatePlan(high, priced, nil).OutputTokens <= est.OutputTokens {
+	if estimateForTest(t, high, priced, nil).OutputTokens <= est.OutputTokens {
 		t.Fatal("higher effort must cost more output tokens")
 	}
-	over := EstimatePlan(p, priced, &Tokens{Input: 1000, Output: 100})
+	over := estimateForTest(t, p, priced, &Tokens{Input: 1000, Output: 100})
 	if !over.Overridden || over.InputTokens != 2000 {
 		t.Fatalf("override not applied: %+v", over)
 	}
-	none := EstimatePlan(p, func(string, string) (Rate, bool) { return Rate{}, false }, nil)
+	none := estimateForTest(t, p, func(string, string) (Rate, bool) { return Rate{}, false }, nil)
 	if none.CostUSD != nil || none.Unpriced != 2 {
 		t.Fatalf("unknown price must give no total: %+v", none)
 	}
@@ -131,7 +154,7 @@ func TestEstimateTimeFollowsWaves(t *testing.T) {
 	one := readinessPlan(8, "builder", "builder")
 	two := readinessPlan(2, "builder", "builder")
 	two.Nodes[1].Wave, two.Waves = 2, 2
-	if EstimatePlan(two, priced, nil).Seconds <= EstimatePlan(one, priced, nil).Seconds {
+	if estimateForTest(t, two, priced, nil).Seconds <= estimateForTest(t, one, priced, nil).Seconds {
 		t.Fatal("a lower parallel limit must lengthen the estimate")
 	}
 }

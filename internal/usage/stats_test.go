@@ -210,3 +210,34 @@ func TestPricedPromotion(t *testing.T) {
 		t.Errorf("%+v", stats.Models)
 	}
 }
+
+func TestAggregateSharesModelNamesButSeparatesHarnessesAndPrices(t *testing.T) {
+	now := localNow()
+	known := testEvent(now, "shared", 50, 10, 3, "s")
+	known.Account = "personal"
+	unknown := testEvent(now, "shared", 70, 5, 0, "s")
+	unknown.Provider, unknown.Harness = "other", "second"
+	missing := known
+	missing.Cost, missing.HasCost = 0, false
+	for _, events := range [][]Event{{known, unknown, missing}, {unknown, missing, known}} {
+		s := Aggregate(events, NewPricer(nil, now, time.Hour), Filter{}, now)
+		if s.Active != 2 || s.SessionCount != 2 || len(s.Sessions) != 2 {
+			t.Fatalf("sessions sharing an ID got merged: %+v", s.Sessions)
+		}
+		for _, r := range []Row{s.Total, s.Models["shared"], s.Projects[""]} {
+			if r.Priced != PricedRecorded || r.CostPerRequest() != 3 || r.UnpricedRequests != 2 || r.Provider != "" {
+				t.Errorf("mixed row: %+v", r)
+			}
+		}
+		for _, r := range []Row{s.Accounts["personal"], s.ModelsFor("anthropic")["shared"], s.Providers["anthropic"], s.Sessions[0].Row} {
+			if r.Priced != PricedRecorded || r.Requests != 2 || r.CostPerRequest() != 3 || r.UnpricedRequests != 1 {
+				t.Errorf("priced share: %+v", r)
+			}
+		}
+		for _, r := range []Row{s.Unassigned["other"], s.ModelsFor("other")["shared"], s.Providers["other"], s.Harnesses[HarnessKey{"second", SurfaceCLI}], s.Sessions[1].Row} {
+			if r.Priced != PricedNone || r.UnpricedRequests != 1 || r.Tokens() != 75 {
+				t.Errorf("unknown price: %+v", r)
+			}
+		}
+	}
+}

@@ -40,7 +40,7 @@ func accountsGrid(s usage.Snapshot, logins loginView, unicode bool) grid {
 		cost := report.P(report.ToneDim, "")
 		sortKeys := make(map[int]float64)
 		if observed {
-			cost = report.P(report.ToneNormal, report.CostCell(spent.Priced, spent.Cost, unicode))
+			cost = report.P(report.ToneNormal, report.RowCost(spent, unicode))
 			sortKeys[len(columns)-1] = spent.Cost
 		}
 		for _, w := range a.Reading.Windows {

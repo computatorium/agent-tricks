@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 	"agenttricks/internal/usage/report"
 )
 
@@ -14,6 +14,7 @@ import (
 type webGroup struct {
 	webDrill
 	Title       string      `json:"title,omitempty"`
+	Collapsed   bool        `json:"collapsed,omitempty"`
 	Description string      `json:"description,omitempty"`
 	Empty       string      `json:"empty,omitempty"`
 	Command     string      `json:"command,omitempty"`
@@ -211,6 +212,6 @@ func webProviderSources(info provider.Info) webGroup {
 			g.cite(c)
 		}
 	}
-	g.fact("Registry checked", provider.AsOf)
+	g.fact("Registry checked", provider.AsOf())
 	return g
 }

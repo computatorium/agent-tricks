@@ -1,0 +1,5 @@
+# Guides
+
+Use ax help TOPIC to open a guide.
+
+{{guides}}

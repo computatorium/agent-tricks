@@ -18,72 +18,6 @@ import (
 
 const webViewLimit = 16
 
-type webView struct {
-	Screen         screenID      `json:"screen"`
-	Screens        []webScreen   `json:"screens"`
-	Filter         string        `json:"filter"`
-	Description    string        `json:"description"`
-	Range          usage.Range   `json:"range"`
-	Ranges         []usage.Range `json:"ranges"`
-	Offline        bool          `json:"offline"`
-	Ready          bool          `json:"ready"`
-	Progress       int           `json:"progress"`
-	Status         string        `json:"status"`
-	Table          *webTable     `json:"table,omitempty"`
-	Groups         []webGroup    `json:"groups,omitempty"`
-	Detail         *webDetail    `json:"detail,omitempty"`
-	Settings       []webSetting  `json:"settings,omitempty"`
-	Tips           []webTip      `json:"tips,omitempty"`
-	Widgets        []Widget      `json:"widgets,omitempty"`
-	Adaptive       bool          `json:"adaptive"`
-	Layout         Layout        `json:"layout"`
-	LayoutRevision string        `json:"layout_revision"`
-	Sizes          []WidgetSize  `json:"sizes"`
-	Catalog        []WidgetSpec  `json:"catalog"`
-}
-
-type webScreen struct {
-	ID       screenID `json:"id"`
-	Title    string   `json:"title"`
-	Question string   `json:"question"`
-}
-
-type webTable struct {
-	Columns []webColumn `json:"columns"`
-	Rows    []webRow    `json:"rows"`
-}
-
-type webColumn struct {
-	Title string `json:"title"`
-	Right bool   `json:"right"`
-}
-
-type webDrill struct {
-	Dimension usage.Dimension `json:"dimension,omitempty"`
-	Value     string          `json:"value,omitempty"`
-}
-
-type webRow struct {
-	webDrill
-	Cells   []string        `json:"cells"`
-	Numbers map[int]float64 `json:"numbers,omitempty"`
-}
-
-type webDetail struct {
-	AccountAction string     `json:"account_action,omitempty"`
-	Title         string     `json:"title"`
-	Groups        []webGroup `json:"groups"`
-	Filter        string     `json:"filter,omitempty"`
-}
-
-type webTip struct {
-	Command string `json:"command"`
-	Screen  string `json:"screen,omitempty"`
-	ID      string `json:"id"`
-	Text    string `json:"text"`
-	Detail  string `json:"detail,omitempty"`
-}
-
 type webEpoch struct {
 	bucket                 int64
 	gen, work, logins, cfg uint64
@@ -222,20 +156,18 @@ func (h *webHandler) buildView(query url.Values) (webView, error) {
 	if err != nil {
 		return webView{}, err
 	}
-	rawLayout := m.cfg.Option(LayoutSetting)
-	snapshot := usage.Snapshot{Now: m.o.Now()}
-	if h.epoch.loaded {
-		snapshot = h.snapshot(filter)
-	}
 	session := m.o.Session.Config()
 	v := webView{
 		Screen: screen, Filter: filter.String(), Description: filter.Describe(),
 		Range: filter.EffectiveRange(), Ranges: usage.Ranges(), Offline: session.Offline || !session.Accounts,
 		Ready: h.epoch.loaded, Progress: h.epoch.progress, Status: h.epoch.note,
-		Layout: ResolveLayout(rawLayout, snapshot, m.work, m.logins), Adaptive: rawLayout == "", LayoutRevision: rawLayout, Catalog: WidgetCatalog(), Sizes: WidgetSizes(),
 	}
 	for _, spec := range screenList() {
 		v.Screens = append(v.Screens, webScreen{spec.id, spec.title, spec.question})
+	}
+	if screen == screenTeam {
+		v.Team = m.teamOptions()
+		return v, nil
 	}
 	if screen == screenSettings {
 		v.Settings = m.webSettings()
@@ -245,22 +177,39 @@ func (h *webHandler) buildView(query url.Values) (webView, error) {
 		return v, nil
 	}
 
-	m.snap = snapshot
+	m.snap = usage.Snapshot{Now: m.o.Now()}
+	if v.Ready {
+		if screen != screenAgents {
+			v.Scope = h.webScope(filter, query)
+		}
+		m.snap = h.snapshot(filter)
+	}
 	switch screen {
 	case screenOverview:
+		v.LayoutRevision = m.cfg.Option(LayoutSetting)
+		v.Layout = webLayout(v.LayoutRevision, m.snap, m.work, m.logins)
+		v.Adaptive = v.LayoutRevision == ""
+		v.Catalog, v.Sizes = WidgetCatalog(), WidgetSizes()
 		v.Widgets = WidgetsWithLogins(m.snap, m.work, m.logins, v.Layout)
 		v.Tips = m.webTips()
 	case screenAgents:
 		v.Groups = webAgents(m.snap, m.work)
+		if pulse := pulseWidget(m.snap.Stats); len(pulse.Series) != 0 {
+			v.Pulse = &pulse
+		}
+	case screenAccounts:
+		if query.Get("compare") == "true" {
+			v.Table = m.webGrid(screen, query)
+		} else {
+			v.Groups = webAccounts(m.snap, m.logins)
+		}
 	case screenPlans:
 		v.Groups = webPlans(m.snap, query.Get("sources") == "true")
 	default:
 		v.Table = m.webGrid(screen, query)
 	}
-	if dimension, value := query.Get("dimension"), query.Get("value"); dimension != "" && value != "" {
-		v.Detail = m.webDetail(filter, drill{usage.Dimension(dimension), value})
-	}
-	return v, nil
+	v.Detail, err = m.queryDetail(filter, query)
+	return v, err
 }
 
 func (h *webHandler) snapshot(filter usage.Filter) usage.Snapshot {
@@ -279,14 +228,17 @@ func (h *webHandler) snapshot(filter usage.Filter) usage.Snapshot {
 func (m *model) webSelection(query url.Values) (screenID, usage.Filter, error) {
 	screen, f := m.screen, m.activeFilter()
 	if input := query.Get("screen"); input != "" {
-		screen = screenProjects
-		if input != string(screenProjects) {
+		screen = screenID(input)
+		if screen != screenProjects && screen != screenTeam {
 			parsed, err := parseScreen(input)
 			if err != nil {
 				return "", f, err
 			}
 			screen = parsed
 		}
+	}
+	if screen == screenTeam || screen == screenSettings {
+		return screen, f, nil
 	}
 	if screen == screenAgents {
 		// Live work spans projects; include recent requests even across midnight.
@@ -309,6 +261,13 @@ func (m *model) webSelection(query url.Values) (screenID, usage.Filter, error) {
 		}
 		f = parsed
 	}
+	for _, dim := range []usage.Dimension{usage.DimProvider, usage.DimAccount} {
+		if input := query.Get(string(dim)); input != "" {
+			if err := f.SetExact(string(dim), input); err != nil {
+				return "", f, err
+			}
+		}
+	}
 	return screen, f, nil
 }
 
@@ -324,7 +283,11 @@ func (m *model) webGrid(screen screenID, query url.Values) *webTable {
 	state.reverse = query.Get("reverse") == "true"
 	out := &webTable{Rows: make([]webRow, 0, len(g.rows))}
 	for _, column := range g.columns {
-		out.Columns = append(out.Columns, webColumn{column.Title, column.Right})
+		title := column.Title
+		if title == "cost" {
+			title = "API value"
+		}
+		out.Columns = append(out.Columns, webColumn{title, column.Right})
 	}
 	for _, row := range g.sorted(state) {
 		converted := webRow{webDrill: webDrill{row.drill.dimension, row.drill.value}}
@@ -337,24 +300,58 @@ func (m *model) webGrid(screen screenID, query url.Values) *webTable {
 	return out
 }
 
+func (m *model) queryDetail(filter usage.Filter, query url.Values) (*webDetail, error) {
+	target := drill{usage.Dimension(query.Get("dimension")), query.Get("value")}
+	if target.dimension == "" || target.value == "" {
+		return nil, nil
+	}
+	if parent := query.Get("model_provider"); target.dimension == usage.DimModel && parent != "" {
+		if err := filter.SetExact(string(usage.DimProvider), parent); err != nil {
+			return nil, err
+		}
+	}
+	return m.webDetail(filter, target), nil
+}
+
 func (m *model) webDetail(filter usage.Filter, target drill) *webDetail {
+	snap := m.snap
+	// Provider detail already has the split rows. Keep its scope local to
+	// the dialog so closing it restores the unfiltered table.
+	if id := filter.Exact(usage.DimProvider); target.dimension == usage.DimModel && id != "" {
+		snap.Stats = usage.Stats{Models: snap.Stats.ModelsFor(id)}
+	}
 	detail := &webDetail{
-		Title:  detailTitle(m.snap, m.logins, target),
-		Groups: webDetailGroups(m.snap, m.work, m.logins, target),
+		Title:  detailTitle(snap, m.logins, target),
+		Groups: webDetailGroups(snap, m.work, m.logins, target),
 	}
 	if target.dimension == usage.DimAccount {
-		if _, listed, err := launchAccountFor(m.snap, m.logins, target.value); err == nil {
-			detail.AccountAction = listed.Nickname
+		if _, listed, err := launchAccountFor(m.snap, m.logins, target.value); err == nil && !listed.Selected {
+			detail.AccountAction, detail.AccountID = listed.Nickname, listed.ID
 		}
 	}
 	d, why := m.filterTarget(target)
 	if why != "" {
 		return detail
 	}
-	// A fresh filter protects the cached/default filter's slices from SetExact.
-	f, err := usage.ParseFilter(filter.String())
-	if err == nil && f.SetExact(string(d.dimension), d.value) == nil {
-		detail.Filter = f.String()
+	// SetExact and Clear replace slices on the local copy. Keep literal
+	// selections in the two selectors so the search box stays editable.
+	if d.apply(&filter) == nil {
+		detail.Provider = filter.Exact(usage.DimProvider)
+		detail.Account = filter.Exact(usage.DimAccount)
+		if detail.Provider != "" {
+			filter.Clear(usage.DimProvider)
+		}
+		if detail.Account != "" {
+			filter.Clear(usage.DimAccount)
+			if detail.Provider == "" && len(filter.Providers) == 0 {
+				if a, ok := accountRecord(m.snap, m.logins, detail.Account); ok {
+					detail.Provider = a.Provider
+				}
+			}
+		}
+		detail.Range = filter.EffectiveRange()
+		filter.Range = ""
+		detail.Filter = filter.String()
 	}
 	return detail
 }

@@ -58,11 +58,14 @@ func (o owners) owns(a usage.Account, provider, account string) bool {
 
 // ownsSample also lets the sample's plan name pick between several accounts of one provider.
 func (o owners) ownsSample(a usage.Account, s usage.LimitSample) bool {
+	if s.Root != "" && s.Account == "" {
+		return false
+	}
 	if o.owns(a, s.Provider, s.Account) {
 		return true
 	}
 	tier := [2]string{a.Provider, strings.ToLower(a.Plan)}
-	return s.Account == "" && s.Root == "" && s.Provider == a.Provider && a.Plan != "" &&
+	return s.Account == "" && s.Provider == a.Provider && a.Plan != "" &&
 		strings.EqualFold(s.Plan, a.Plan) && o.perTier[tier] == 1
 }
 
@@ -148,8 +151,14 @@ func buildOne(in usage.PlanInput, index owners, a usage.Account) usage.Plan {
 }
 
 func ownsEvent(index owners, a usage.Account, catalog usage.PlanCatalog, e usage.Event) bool {
+	if e.Billing == usage.BillingMetered || e.Billing == usage.BillingFree {
+		return false
+	}
 	if e.Account != "" {
-		return e.Account == a.Key
+		return index.owns(a, e.Provider, e.Account)
+	}
+	if e.Root != "" {
+		return false
 	}
 	return index.owns(a, e.Provider, "") && (catalog.Harness == "" || e.Harness == catalog.Harness)
 }
@@ -157,7 +166,7 @@ func ownsEvent(index owners, a usage.Account, catalog usage.PlanCatalog, e usage
 func accountHits(in usage.PlanInput, index owners, a usage.Account) []usage.LimitHit {
 	var hits []usage.LimitHit
 	for _, h := range in.Hits {
-		if index.owns(a, h.Provider, h.Account) {
+		if (h.Account != "" || h.Root == "") && index.owns(a, h.Provider, h.Account) {
 			hits = append(hits, h)
 		}
 	}

@@ -1,7 +1,7 @@
 package dash
 
 import (
-	"agenttricks/internal/usage/provider"
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage/report"
 )
 
@@ -11,7 +11,7 @@ func (p *pane) model(name string) {
 		p.gone()
 		return
 	}
-	p.text("provider", report.ProviderName(row.Provider))
+	p.text("provider", modelProviders(p.snap.Stats, name))
 	p.rowFields(row)
 	if p.snap.Prices.Stale {
 		p.warn("the price table is out of date; models.stale_after sets when that is reported")
@@ -27,7 +27,7 @@ func (p *pane) model(name string) {
 
 func (p *pane) session(id string) {
 	for _, session := range p.snap.Stats.Sessions {
-		if session.ID != id {
+		if sessionValue(session) != id {
 			continue
 		}
 		p.text("harness", report.HarnessName(p.snap, session.Harness)+"/"+string(session.Surface))
@@ -66,7 +66,7 @@ func (p *pane) project(path string) {
 		}
 		dot := report.Dot(p.unicode())
 		p.prose(append(report.P(report.ToneStrong, report.ShortID(report.SessionID(session.ID))),
-			report.P(report.ToneDim, dot+session.Model+dot+report.CostCell(session.Priced, session.Cost, p.unicode()))...))
+			report.P(report.ToneDim, dot+session.Model+dot+report.RowCost(session.Row, p.unicode()))...))
 	}
 }
 
@@ -94,5 +94,5 @@ func (p *pane) sources(info provider.Info) {
 			p.dim(c.URL + dot + "checked " + c.Checked)
 		}
 	}
-	p.dim("registry checked " + provider.AsOf)
+	p.dim("registry checked " + provider.AsOf())
 }

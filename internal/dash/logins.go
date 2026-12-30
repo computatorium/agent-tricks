@@ -17,18 +17,16 @@ import (
 // the real one; tests pass a fake, so none touches the machine's logins.
 type Accounts interface {
 	Status(harness string) ([]login.HarnessStatus, error)
-	Use(ctx context.Context, harness, name string, scope login.Scope) (login.Used, error)
+	UseForLaunch(ctx context.Context, expected login.Account) error
 }
 
 // loginView is what ax account says about each harness's accounts. It holds
 // no credential: login.Listed carries none.
 type loginView []login.HarnessStatus
 
-// find returns the ax account a usage account is, matched by harness and
-// nickname. Only a harness with accounts of its own is named, so an account
-// that ax account does not manage is not found.
+// find matches immutable launcher IDs within their harness.
 func (v loginView) find(a usage.Account) (login.Listed, login.HarnessStatus, bool) {
-	if a.Nickname == "" {
+	if a.LoginID == "" {
 		return login.Listed{}, login.HarnessStatus{}, false
 	}
 	for _, h := range v {
@@ -36,7 +34,7 @@ func (v loginView) find(a usage.Account) (login.Listed, login.HarnessStatus, boo
 			continue
 		}
 		for _, listed := range h.Accounts {
-			if strings.EqualFold(listed.Nickname, a.Nickname) {
+			if view.SameLogin(a, h, listed) {
 				return listed, h, true
 			}
 		}
@@ -103,12 +101,28 @@ func directoryOf(listed login.Listed) string {
 // when it changed. A registry that cannot be read leaves the last view and
 // is not an error here: ax account status says what is wrong with it.
 func (m *model) readLogins() {
-	status, err := m.o.Accounts.Status("")
+	status, err := m.o.accounts().Status("")
 	if err != nil || reflect.DeepEqual(m.loginsSeen, loginView(status)) {
 		return
 	}
+	changed := m.loginsSeen != nil && !sameSources(m.loginsSeen, status)
 	m.loginsSeen = status
-	m.post(func(m *model) { m.logins, m.loginSeq = status, m.loginSeq+1 })
+	m.post(func(m *model) {
+		m.logins, m.loginSeq = status, m.loginSeq+1
+		if changed {
+			m.reconfigure()
+		}
+	})
+}
+
+// Login state and launch selection change often. Only source changes
+// require rebuilding the log scanner and its billing directory map.
+func sameSources(a, b loginView) bool {
+	return slices.EqualFunc(a, b, func(x, y login.HarnessStatus) bool {
+		return x.Harness == y.Harness && slices.EqualFunc(x.Accounts, y.Accounts, func(i, j login.Listed) bool {
+			return i.ID == j.ID && i.Dir == j.Dir && i.Nickname == j.Nickname && i.Added.Equal(j.Added)
+		})
+	})
 }
 
 // useAccount makes the selected account the one new launches use, as
@@ -129,9 +143,9 @@ func (m *model) useAccount() {
 		return
 	}
 	m.using, m.status = true, "switching new launches to "+listed.Nickname
-	accounts, ctx, harness := m.o.Accounts, m.ctx, a.Harness
+	accounts, ctx := m.o.accounts(), m.ctx
 	m.run(func() func(*model) {
-		_, err := accounts.Use(ctx, harness, listed.ID, login.ScopeGlobal)
+		err := accounts.UseForLaunch(ctx, listed.Account)
 		status, readErr := accounts.Status("")
 		return func(m *model) {
 			m.using = false
@@ -146,7 +160,11 @@ func (m *model) useAccount() {
 // launchAccountFor resolves a row to a managed account that can be selected
 // for new launches without a machine-wide credential swap.
 func launchAccountFor(s usage.Snapshot, logins loginView, key string) (usage.Account, login.Listed, error) {
-	a, _ := accountRecord(s, logins, key)
+	a, found := accountRecord(s, logins, key)
+	if !found {
+		return usage.Account{}, login.Listed{}, failure.New("switch account", "the selected login is no longer listed").
+			WithHint("refresh the dashboard and choose an account again").Misuse()
+	}
 	if !a.Managed {
 		return a.Account, login.Listed{}, unmanaged(a.Account)
 	}

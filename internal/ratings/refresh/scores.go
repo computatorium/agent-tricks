@@ -1,11 +1,9 @@
 package refresh
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 
 	"agenttricks/internal/ratings"
 )
@@ -14,26 +12,6 @@ const (
 	epochArchive = "https://epoch.ai/data/benchmark_data.zip"
 	epochSource  = "https://epoch.ai/benchmarks/use-this-data"
 )
-
-var epochBenchmarks = []epochBenchmark{
-	{"gpqa_diamond", "GPQA Diamond", "science"},
-	{"math_level_5", "MATH Level 5", "math"},
-	{"otis_mock_aime_2024_2025", "OTIS Mock AIME 2024–2025", "math"},
-	{"frontiermath_tiers_1_3_v2", "FrontierMath Tiers 1–3 v2", "math"},
-	{"frontiermath_tier_4_v2", "FrontierMath Tier 4 v2", "math"},
-	{"simpleqa_verified", "SimpleQA Verified", "knowledge"},
-	{"swe_bench_verified", "SWE-bench Verified", "coding"},
-	{"mirrorcode", "MirrorCode", "coding"},
-	{"mystery_game_puzzles", "Mystery Game Puzzles", "reasoning"},
-	{"chess_puzzles", "Chess Puzzles", "reasoning"},
-	{"furniture_assembly", "Furniture Assembly", "spatial"},
-}
-
-var epochProviders = map[string]string{
-	"Alibaba": "alibaba", "Anthropic": "anthropic", "DeepSeek": "deepseek",
-	"Google": "google", "Google DeepMind": "google", "Mistral AI": "mistral",
-	"Moonshot": "moonshot", "OpenAI": "openai", "xAI": "xai", "Z.ai (Zhipu AI)": "zai",
-}
 
 type modelSeries struct {
 	Family     string `json:"family"`
@@ -87,7 +65,7 @@ func refreshScores(path, date string, loadArchive func() ([]byte, error)) error 
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(path)
+	data, err := readLocal(path)
 	if err != nil {
 		return err
 	}
@@ -106,16 +84,7 @@ func refreshScores(path, date string, loadArchive func() ([]byte, error)) error 
 	for _, row := range observations {
 		rows = append(rows, row)
 	}
-	if err := writeRows(path, rows, ratings.Read, func() error {
-		current, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(data, current) {
-			return fmt.Errorf("%s changed during refresh; retry with the current score dataset", path)
-		}
-		return nil
-	}); err != nil {
+	if err := writeRows(path, rows, ratings.Read, unchanged(path, data)); err != nil {
 		return err
 	}
 	fmt.Printf("%d score rows (%d Epoch AI measurements)\n", len(rows), len(observations))

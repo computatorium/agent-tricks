@@ -1,0 +1,1029 @@
+{
+  "as_of": "2026-11-18",
+  "providers": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "color": "#D97757",
+      "logo": "anthropic",
+      "families": [
+        {
+          "match": "contains",
+          "text": "claude"
+        }
+      ],
+      "funding": [
+        "subscription",
+        "prepaid"
+      ],
+      "currency": "USD",
+      "windows": [
+        {
+          "label": "5-hour",
+          "minutes": 300,
+          "covers": "all Claude and Claude Code use on Pro and Max; Ultra has none once Anthropic has verified the account"
+        },
+        {
+          "label": "weekly",
+          "minutes": 10080,
+          "covers": "all models, plus a separate weekly limit for some models"
+        }
+      ],
+      "grants": [
+        {
+          "name": "monthly API credit of Max and Ultra",
+          "expires": "unused credit expires at the end of each billing cycle"
+        }
+      ],
+      "cache": "read-and-write",
+      "long_context": "flat",
+      "tiers": [
+        {
+          "tier": "batch",
+          "effect": "discount",
+          "note": "50 percent off input and output tokens",
+          "factor": 0.5
+        },
+        {
+          "tier": "fast",
+          "effect": "premium",
+          "note": "premium prices for faster output; not available with batch"
+        },
+        {
+          "tier": "us",
+          "effect": "premium",
+          "note": "1.1x on every token category for US-only inference (inference_geo), Claude 4.6 and later",
+          "factor": 1.1
+        }
+      ],
+      "host": "api.anthropic.com",
+      "login_host": "api.anthropic.com",
+      "key_env": [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN"
+      ],
+      "endpoints": [
+        {
+          "kind": "cost",
+          "method": "GET",
+          "path": "/v1/organizations/cost_report",
+          "key": "admin",
+          "env": [
+            "ANTHROPIC_ADMIN_KEY"
+          ],
+          "prefix": "sk-ant-admin",
+          "source": {
+            "url": "https://platform.claude.com/docs/en/api/beta/organization/cost_report/retrieve"
+          }
+        }
+      ],
+      "catalog": {
+        "name": "Claude",
+        "harness": "claude",
+        "tiers": [
+          {
+            "key": "pro",
+            "name": "Pro",
+            "price": 20,
+            "weekly": 1,
+            "five_hour": true
+          },
+          {
+            "key": "max",
+            "name": "Max",
+            "price": 100,
+            "weekly": 5,
+            "five_hour": true,
+            "api_credit": 100
+          },
+          {
+            "key": "ultra",
+            "name": "Ultra",
+            "price": 200,
+            "weekly": 10,
+            "api_credit": 200
+          }
+        ],
+        "notes": [
+          "Max has five times the usage of Pro every five hours and every week; Ultra has ten times Pro's weekly usage.",
+          "Ultra has no five-hour limit only once Anthropic has verified the account.",
+          "The monthly API credit does not carry over and does not cover interactive Claude Code."
+        ],
+        "sources": [
+          {
+            "url": "https://support.claude.com/en/articles/8325606-what-is-the-pro-plan"
+          },
+          {
+            "url": "https://support.claude.com/en/articles/11049741-what-is-the-max-plan"
+          },
+          {
+            "url": "https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan"
+          },
+          {
+            "url": "https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"
+          }
+        ]
+      },
+      "notes": [
+        "Costs come from the legacy cost report, which needs an organization admin key; an ordinary API key cannot read billing.",
+        "Plan limits come from the Claude Code login's own usage endpoint, which is not a public API and may change.",
+        "The monthly API credit of Max and Ultra does not cover interactive Claude Code.",
+        "Priority Tier costs are not in the cost report; the usage report carries them.",
+        "The cost report is the legacy Usage and Cost API; a newer Usage and Cost Analytics API exists and is not used."
+      ],
+      "sources": [
+        {
+          "url": "https://platform.claude.com/docs/en/manage-claude/usage-cost-api"
+        },
+        {
+          "url": "https://platform.claude.com/docs/en/manage-claude/admin-api"
+        },
+        {
+          "url": "https://platform.claude.com/docs/en/about-claude/pricing"
+        },
+        {
+          "url": "https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"
+        }
+      ],
+      "unverified": [
+        "the anthropic-version header 2026-10-21 comes from the example on the cost report page and was not confirmed as the current version (as of 2026-11-19); if wrong, every cost query is refused with HTTP 400",
+        "the cited cost report page lives under /api/beta/ while the notes call the report the legacy Usage and Cost API; which one the endpoint belongs to was not confirmed (as of 2026-11-19)",
+        "model-name family (the name contains claude) is inferred from model names",
+        "the Claude login's usage endpoint (api.anthropic.com/api/oauth/usage) has no public documentation or open source"
+      ],
+      "models_dev": "anthropic",
+      "price_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "epoch_names": [
+        "Anthropic"
+      ],
+      "cache_write_hour_factor": 2
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "color": "#10A37F",
+      "logo": "openai",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "gpt"
+        },
+        {
+          "match": "prefix",
+          "text": "o1"
+        },
+        {
+          "match": "prefix",
+          "text": "o3"
+        },
+        {
+          "match": "prefix",
+          "text": "o4"
+        },
+        {
+          "match": "prefix",
+          "text": "codex"
+        },
+        {
+          "match": "prefix",
+          "text": "chatgpt"
+        }
+      ],
+      "funding": [
+        "subscription",
+        "prepaid"
+      ],
+      "currency": "USD",
+      "windows": [
+        {
+          "label": "5-hour",
+          "minutes": 300,
+          "covers": "Codex use on Plus; Pro plans have no five-hour limit"
+        },
+        {
+          "label": "weekly",
+          "minutes": 10080,
+          "covers": "weekly limits may also apply"
+        }
+      ],
+      "cache": "read-discount",
+      "long_context": "tiered",
+      "long_threshold": 272000,
+      "tiers": [
+        {
+          "tier": "batch",
+          "effect": "discount",
+          "note": "lower rates than standard; the discount varies by model and completion window"
+        },
+        {
+          "tier": "flex",
+          "effect": "discount",
+          "note": "roughly half of standard rates",
+          "factor": 0.5
+        },
+        {
+          "tier": "priority",
+          "effect": "premium",
+          "note": "called Fast mode since 2026-07-30; roughly double standard rates",
+          "factor": 2
+        }
+      ],
+      "host": "api.openai.com",
+      "login_host": "chatgpt.com",
+      "key_env": [
+        "OPENAI_API_KEY"
+      ],
+      "endpoints": [
+        {
+          "kind": "cost",
+          "method": "GET",
+          "path": "/v1/organization/costs",
+          "key": "admin",
+          "env": [
+            "OPENAI_ADMIN_KEY"
+          ],
+          "source": {
+            "url": "https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs"
+          }
+        }
+      ],
+      "catalog": {
+        "name": "ChatGPT",
+        "harness": "codex",
+        "tiers": [
+          {
+            "key": "plus",
+            "name": "Plus",
+            "price": 20,
+            "five_hour": true
+          },
+          {
+            "key": "prolite",
+            "name": "Pro 100",
+            "price": 100
+          },
+          {
+            "key": "pro",
+            "name": "Pro 200",
+            "price": 200
+          },
+          {
+            "name": "Pro 500",
+            "price": 500
+          }
+        ],
+        "notes": [
+          "OpenAI publishes no allowance figures for Pro and says Pro has no five-hour limit.",
+          "The pricing page lists the three Pro tiers at 100, 200 and 500 dollars without naming them; the names are ours.",
+          "Included API credit for Pro was not verified and is not counted."
+        ],
+        "sources": [
+          {
+            "url": "https://learn.chatgpt.com/docs/pricing"
+          }
+        ]
+      },
+      "notes": [
+        "Costs need an organization admin key; an ordinary API key cannot read them.",
+        "Codex limits come from the ChatGPT login's own usage endpoint, which is not a public API and may change."
+      ],
+      "sources": [
+        {
+          "url": "https://developers.openai.com/api/docs/pricing"
+        },
+        {
+          "url": "https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client.rs"
+        }
+      ],
+      "unverified": [
+        "the factors for the flex and priority tiers (0.5 and 2) are the pricing page's approximate wording, not checked figures per model (as of 2026-11-19)",
+        "the prefix of admin keys is not documented, so keys are sent to the cost endpoint only when they come from OPENAI_ADMIN_KEY or a variable listed in usage.keys",
+        "the path chatgpt.com/backend-api/wham/usage was not found in the openai/codex source; its response fields were, and third-party tools use the same path",
+        "model-name families (gpt, o1, o3, o4, codex, chatgpt prefixes) are inferred from model names",
+        "included API credit of Pro tiers: not stated on the pricing page"
+      ],
+      "models_dev": "openai",
+      "price_url": "https://developers.openai.com/api/docs/pricing",
+      "epoch_names": [
+        "OpenAI"
+      ]
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "color": "#4285F4",
+      "logo": "google",
+      "families": [
+        {
+          "match": "contains",
+          "text": "gemini"
+        },
+        {
+          "match": "prefix",
+          "text": "gemma"
+        }
+      ],
+      "funding": [
+        "subscription",
+        "postpaid"
+      ],
+      "currency": "USD",
+      "cache": "read-and-store",
+      "long_context": "tiered",
+      "long_threshold": 200000,
+      "tiers": [
+        {
+          "tier": "batch",
+          "effect": "discount",
+          "note": "50 percent cost reduction",
+          "factor": 0.5
+        },
+        {
+          "tier": "flex",
+          "effect": "discount",
+          "note": "priced like batch for the models checked",
+          "factor": 0.5
+        },
+        {
+          "tier": "priority",
+          "effect": "premium",
+          "note": "about 1.8x standard for the models checked",
+          "factor": 1.8
+        }
+      ],
+      "host": "generativelanguage.googleapis.com",
+      "login_host": "cloudcode-pa.googleapis.com",
+      "key_env": [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY"
+      ],
+      "catalog": {
+        "name": "Google AI",
+        "harness": "gemini",
+        "tiers": [
+          {
+            "name": "Google AI Pro",
+            "price": 19.99
+          },
+          {
+            "name": "Google AI Ultra",
+            "price": 99.99
+          }
+        ],
+        "notes": [
+          "Google lists Ultra as starting at 99.99 dollars and also lists a 199.99 dollar tier; only the starting price is used.",
+          "Gemini CLI limits requests per day: 1,500 with Google AI Pro, 2,000 with Google AI Ultra, 1,000 with Code Assist (Individual); no weekly or five-hour window is published.",
+          "The subscriptions page does not mention Gemini CLI allowances; the limits come from Gemini CLI's own quota page."
+        ],
+        "sources": [
+          {
+            "url": "https://gemini.google/subscriptions/"
+          },
+          {
+            "url": "https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/quota-and-pricing.md"
+          },
+          {
+            "url": "https://geminicli.com/plans/"
+          }
+        ]
+      },
+      "notes": [
+        "Gemini API keys have no verified billing endpoint; Google bills through Cloud Billing.",
+        "The quota bucket fields (modelId, tokenType, remainingFraction, remainingAmount, resetTime) are the ones in gemini-cli's types.ts.",
+        "Gemini CLI was replaced by Antigravity CLI on 2026-06-18 for unpaid-tier and Google One users, per Gemini CLI's plans page.",
+        "Model quotas of a Gemini CLI login come from Code Assist's own endpoints, which are not a public API and may change.",
+        "Some newer models support implicit caching only."
+      ],
+      "sources": [
+        {
+          "url": "https://aistudio.google.com/docs/pricing"
+        },
+        {
+          "url": "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/code_assist/server.ts"
+        },
+        {
+          "url": "https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/code_assist/types.ts"
+        }
+      ],
+      "unverified": [
+        "the factor for the priority tier (1.8) is approximate and was not checked per model (as of 2026-11-19)",
+        "the Gemini API host and the variables GEMINI_API_KEY and GOOGLE_API_KEY were not read from documentation",
+        "model-name families (gemini, gemma) are inferred from model names"
+      ],
+      "models_dev": "google",
+      "price_url": "https://aistudio.google.com/docs/pricing",
+      "epoch_names": [
+        "Google",
+        "Google DeepMind"
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "color": "#6467F2",
+      "funding": [
+        "prepaid"
+      ],
+      "currency": "USD",
+      "grants": [
+        {
+          "name": "purchased credits",
+          "expires": "OpenRouter's terms reserve the right to expire unused credits one year after purchase"
+        }
+      ],
+      "host": "openrouter.ai",
+      "key_env": [
+        "OPENROUTER_API_KEY"
+      ],
+      "endpoints": [
+        {
+          "kind": "key",
+          "method": "GET",
+          "path": "/api/v1/key",
+          "key": "standard",
+          "source": {
+            "url": "https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key"
+          }
+        },
+        {
+          "kind": "balance",
+          "method": "GET",
+          "path": "/api/v1/credits",
+          "key": "manage",
+          "source": {
+            "url": "https://openrouter.ai/docs/api/api-reference/credits/get-credits"
+          }
+        }
+      ],
+      "notes": [
+        "Credits need a management key; the key's own spend and limit are readable with any key.",
+        "Buying credits costs a 5.5 percent fee with a 0.80 dollar minimum (5 percent for crypto); the base currency is US dollars.",
+        "Pricing rules are those of the routed model's own provider."
+      ],
+      "sources": [
+        {
+          "url": "https://openrouter.ai/docs/api/api-reference/credits/get-credits"
+        },
+        {
+          "url": "https://openrouter.ai/docs/faq"
+        },
+        {
+          "url": "https://openrouter.ai/docs/quickstart"
+        }
+      ],
+      "unverified": [
+        "the pages read state no minimum purchase and no cache or tier rules"
+      ]
+    },
+    {
+      "id": "xai",
+      "name": "xAI",
+      "color": "#1D1D1F",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "grok"
+        }
+      ],
+      "funding": [
+        "prepaid",
+        "postpaid"
+      ],
+      "currency": "USD",
+      "cache": "read-discount",
+      "long_context": "tiered",
+      "long_threshold": 200000,
+      "host": "api.x.ai",
+      "key_env": [
+        "XAI_API_KEY"
+      ],
+      "notes": [
+        "A management API exists (management-api.x.ai, management key, per-team prepaid balance and invoice preview with amounts in USD cents) but it needs a team ID and a management key; it is not queried.",
+        "Prompts that reach the threshold are billed at the higher rate for all tokens of the request.",
+        "Not every model accepts Batch API requests; the model page says which."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.x.ai/developers/rest-api-reference/management/billing"
+        },
+        {
+          "url": "https://docs.x.ai/docs/key-information/billing"
+        },
+        {
+          "url": "https://docs.x.ai/developers/models"
+        },
+        {
+          "url": "https://docs.x.ai/developers/quickstart"
+        }
+      ],
+      "unverified": [
+        "response shapes of the management billing endpoints were summarised from the docs page, not tested",
+        "the currency is shown as a dollar sign without a code",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "xai",
+      "price_url": "https://docs.x.ai/developers/models",
+      "epoch_names": [
+        "xAI"
+      ],
+      "aliases": [
+        "x.ai",
+        "x-ai"
+      ]
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "color": "#FA520F",
+      "logo": "mistral",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "mistral"
+        },
+        {
+          "match": "prefix",
+          "text": "codestral"
+        },
+        {
+          "match": "prefix",
+          "text": "devstral"
+        },
+        {
+          "match": "prefix",
+          "text": "ministral"
+        },
+        {
+          "match": "prefix",
+          "text": "magistral"
+        },
+        {
+          "match": "prefix",
+          "text": "pixtral"
+        }
+      ],
+      "notes": [
+        "Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.mistral.ai/getting-started/quickstart"
+        }
+      ],
+      "unverified": [
+        "billing model, currency, credits, cache and batch rules: the billing pages tried returned nothing and the quickstart states none",
+        "the API host and the key variable name: the quickstart names neither",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "mistral",
+      "price_url": "https://docs.mistral.ai/models",
+      "epoch_names": [
+        "Mistral AI"
+      ],
+      "aliases": [
+        "mistralai"
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "color": "#4D6BFE",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "deepseek"
+        }
+      ],
+      "funding": [
+        "prepaid"
+      ],
+      "grants": [
+        {
+          "name": "granted balance",
+          "expires": "spent before the topped-up balance; the pages state no expiry"
+        }
+      ],
+      "cache": "read-discount",
+      "host": "api.deepseek.com",
+      "key_env": [
+        "DEEPSEEK_API_KEY"
+      ],
+      "endpoints": [
+        {
+          "kind": "balance",
+          "method": "GET",
+          "path": "/user/balance",
+          "key": "standard",
+          "source": {
+            "url": "https://api-docs.deepseek.com/api/get-user-balance"
+          }
+        }
+      ],
+      "notes": [
+        "The balance is reported in CNY or USD, whichever the account holds.",
+        "Input tokens have separate cache-hit and cache-miss rates, each with peak and off-peak prices.",
+        "Requests carry Authorization: Bearer with the key, as the quick start's curl example shows."
+      ],
+      "sources": [
+        {
+          "url": "https://api-docs.deepseek.com/api/get-user-balance"
+        },
+        {
+          "url": "https://api-docs.deepseek.com/quick_start/pricing"
+        },
+        {
+          "url": "https://api-docs.deepseek.com/"
+        }
+      ],
+      "unverified": [
+        "the pricing page shows a dollar sign without a currency code",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "deepseek",
+      "price_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "epoch_names": [
+        "DeepSeek"
+      ]
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "color": "#F55036",
+      "funding": [
+        "postpaid"
+      ],
+      "grants": [
+        {
+          "name": "promotional credits",
+          "expires": "offered at events; the page states no expiry"
+        }
+      ],
+      "key_env": [
+        "GROQ_API_KEY"
+      ],
+      "notes": [
+        "Invoiced monthly in arrears, with progressive billing thresholds of 1, 10, 100, 500 and 1000 dollars for new Developer-tier users.",
+        "Usage is shown only in the dashboard; Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://console.groq.com/docs/billing-faqs"
+        },
+        {
+          "url": "https://console.groq.com/docs/quickstart"
+        }
+      ],
+      "unverified": [
+        "currency, batch discount and prompt-caching discount: the billing FAQ states none",
+        "the API host: the quickstart does not state it"
+      ]
+    },
+    {
+      "id": "together",
+      "name": "Together AI",
+      "color": "#0F6FFF",
+      "funding": [
+        "prepaid"
+      ],
+      "grants": [
+        {
+          "name": "prepaid credits",
+          "expires": "no expiry; the page says that may change with advance notice"
+        }
+      ],
+      "host": "api.together.ai",
+      "key_env": [
+        "TOGETHER_API_KEY"
+      ],
+      "notes": [
+        "Fully prepaid; the first purchase is at least 15 dollars and later ones at least 5; free credits do not count toward the minimum.",
+        "Balance is in the console; Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.together.ai/docs/billing"
+        },
+        {
+          "url": "https://docs.together.ai/docs/quickstart"
+        }
+      ],
+      "unverified": [
+        "currency code and batch discount: the billing page states neither"
+      ]
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks AI",
+      "color": "#6720FF",
+      "funding": [
+        "prepaid"
+      ],
+      "host": "api.fireworks.ai",
+      "key_env": [
+        "FIREWORKS_API_KEY"
+      ],
+      "notes": [
+        "Prepaid credits for self-serve accounts; usage pauses at zero unless Auto Reload is on; contracted customers may be postpaid.",
+        "A separate monthly spend limit applies and adding credits does not raise it; total spend can lag live traffic by a day or more.",
+        "Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.fireworks.ai/faq-new/billing-pricing/how-does-billing-and-credit-usage-work"
+        },
+        {
+          "url": "https://docs.fireworks.ai/getting-started/quickstart"
+        }
+      ],
+      "unverified": [
+        "credit expiry, minimum top-up, currency, batch and cached-token discounts: the billing FAQ states none"
+      ]
+    },
+    {
+      "id": "moonshot",
+      "name": "Moonshot (Kimi)",
+      "color": "#1783FF",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "kimi"
+        },
+        {
+          "match": "prefix",
+          "text": "moonshot"
+        }
+      ],
+      "funding": [
+        "prepaid"
+      ],
+      "currency": "USD",
+      "cache": "read-discount",
+      "host": "api.moonshot.ai",
+      "key_env": [
+        "MOONSHOT_API_KEY"
+      ],
+      "endpoints": [
+        {
+          "kind": "balance",
+          "method": "GET",
+          "path": "/v1/users/me/balance",
+          "key": "standard",
+          "source": {
+            "url": "https://platform.kimi.ai/docs/api/balance"
+          }
+        }
+      ],
+      "notes": [
+        "Keys from platform.kimi.ai and platform.kimi.com are not interchangeable; only the .ai host is queried.",
+        "Context caching is automatic for repeated prefixes; for K3 models cached input is billed at the cache-hit price with no cache-write charge.",
+        "Inference is pay-as-you-go per token; Kimi membership and Kimi Code are separate products."
+      ],
+      "sources": [
+        {
+          "url": "https://platform.kimi.ai/docs/api/balance"
+        },
+        {
+          "url": "https://platform.kimi.ai/docs/pricing/chat"
+        },
+        {
+          "url": "https://platform.kimi.ai/docs/guide/start-using-kimi-api"
+        }
+      ],
+      "unverified": [
+        "voucher expiry and the recharge rules are not stated",
+        "Kimi membership and Kimi Code plan prices: the pages read did not list them, so no catalog is given",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "moonshotai",
+      "price_url": "https://platform.kimi.ai/docs/pricing/chat",
+      "epoch_names": [
+        "Moonshot"
+      ],
+      "aliases": [
+        "moonshotai",
+        "kimi"
+      ]
+    },
+    {
+      "id": "zai",
+      "name": "Z.ai",
+      "color": "#2F6BFF",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "glm"
+        }
+      ],
+      "currency": "USD",
+      "cache": "read-discount",
+      "host": "api.z.ai",
+      "notes": [
+        "Prices are in USD; cached input is billed below standard input and cache storage is free for a limited time.",
+        "The GLM Coding Plan has Lite, Pro and Max tiers with 2,000, 12,000 and 28,000 credits per five hours and 10,000, 60,000 and 140,000 per week; only an entry price (from 18 USD) is stated, so no catalog is given.",
+        "Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.z.ai/guides/overview/pricing"
+        },
+        {
+          "url": "https://docs.z.ai/guides/overview/quick-start"
+        },
+        {
+          "url": "https://docs.z.ai/devpack/overview"
+        }
+      ],
+      "unverified": [
+        "prepaid or postpaid billing and batch discount: not stated",
+        "the API key variable: the quickstart passes the key directly and names none",
+        "the Coding Plan endpoint host: the quickstart links to a separate guide",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "zai",
+      "price_url": "https://docs.z.ai/guides/overview/pricing",
+      "epoch_names": [
+        "Z.ai (Zhipu AI)"
+      ],
+      "aliases": [
+        "z.ai",
+        "z-ai"
+      ]
+    },
+    {
+      "id": "alibaba",
+      "name": "Alibaba Model Studio",
+      "color": "#FF6A00",
+      "families": [
+        {
+          "match": "prefix",
+          "text": "qwen"
+        }
+      ],
+      "currency": "USD",
+      "grants": [
+        {
+          "name": "free quota",
+          "expires": "90 days from activation or model release, for some models in the Singapore region only"
+        }
+      ],
+      "cache": "read-and-write",
+      "tiers": [
+        {
+          "tier": "batch",
+          "effect": "discount",
+          "note": "50 percent of the real-time price for input and output tokens",
+          "factor": 0.5
+        }
+      ],
+      "key_env": [
+        "DASHSCOPE_API_KEY"
+      ],
+      "catalog": {
+        "name": "Alibaba Coding Plan",
+        "tiers": [
+          {
+            "name": "Pro",
+            "price": 50,
+            "five_hour": true
+          }
+        ],
+        "notes": [
+          "Only Pro is offered; Lite no longer takes new subscriptions. Pro allows 6,000 requests per five hours, 45,000 per week and 90,000 per month, and the first limit reached pauses calls.",
+          "The page shows 50 with a dollar sign and no currency code."
+        ],
+        "sources": [
+          {
+            "url": "https://www.alibabacloud.com/help/en/model-studio/coding-plan"
+          }
+        ]
+      },
+      "notes": [
+        "Pay-as-you-go by default. Explicit context-cache creation is billed at 125 percent of the input price and hits at 10 percent.",
+        "The international host is per workspace ({WorkspaceId}.ap-southeast-1.maas.aliyuncs.com), so no single host is registered.",
+        "Looked for a documented usage, cost or balance endpoint and found none, so only local logs are read."
+      ],
+      "sources": [
+        {
+          "url": "https://www.alibabacloud.com/help/en/model-studio/billing-for-model-studio"
+        },
+        {
+          "url": "https://www.alibabacloud.com/help/en/model-studio/first-api-call-to-qwen"
+        }
+      ],
+      "unverified": [
+        "prepaid or postpaid billing: the billing page says only pay-as-you-go",
+        "model-name families come from naming conventions, not from documentation"
+      ],
+      "models_dev": "alibaba",
+      "price_url": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+      "epoch_names": [
+        "Alibaba"
+      ],
+      "aliases": [
+        "alibaba cloud",
+        "alibaba-cloud",
+        "qwen"
+      ]
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot",
+      "color": "#8534F3",
+      "funding": [
+        "subscription"
+      ],
+      "currency": "USD",
+      "host": "api.github.com",
+      "catalog": {
+        "name": "GitHub Copilot",
+        "harness": "copilot",
+        "tiers": [
+          {
+            "name": "Pro",
+            "price": 10
+          },
+          {
+            "name": "Pro+",
+            "price": 39
+          }
+        ],
+        "notes": [
+          "Allowances are monthly GitHub AI Credits, not weekly: Pro includes 1,500 (1,000 base and 500 flex) and Pro+ 7,000 (3,900 base and 3,100 flex).",
+          "The page states no price for extra credits."
+        ],
+        "sources": [
+          {
+            "url": "https://docs.github.com/en/copilot/get-started/plans"
+          }
+        ]
+      },
+      "notes": [
+        "GitHub's Copilot metrics endpoints serve organizations and enterprises only and none applies to a personal plan, so none is queried."
+      ],
+      "sources": [
+        {
+          "url": "https://docs.github.com/en/rest/copilot/copilot-usage-metrics"
+        },
+        {
+          "url": "https://docs.github.com/en/copilot/get-started/plans"
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "color": "#2B2B2B",
+      "funding": [
+        "subscription"
+      ],
+      "currency": "USD",
+      "host": "api.cursor.com",
+      "catalog": {
+        "name": "Cursor",
+        "harness": "cursor",
+        "tiers": [
+          {
+            "name": "Plus",
+            "price": 8,
+            "weekly": 1
+          },
+          {
+            "name": "Premium",
+            "price": 30,
+            "weekly": 4
+          },
+          {
+            "name": "Super",
+            "price": 100,
+            "weekly": 15
+          },
+          {
+            "name": "Ultra",
+            "price": 200,
+            "weekly": 50
+          }
+        ],
+        "notes": [
+          "Allowances are stated relative to Plus and refresh weekly; prices exclude taxes.",
+          "The page describes Plus as a shared usage pool covering Grok models only."
+        ],
+        "sources": [
+          {
+            "url": "https://cursor.com/pricing"
+          }
+        ]
+      },
+      "notes": [
+        "Cursor's spend and usage endpoints need a team API key and report on teams, not a personal plan, so none is queried."
+      ],
+      "sources": [
+        {
+          "url": "https://cursor.com/docs/account/teams/admin-api"
+        },
+        {
+          "url": "https://cursor.com/pricing"
+        }
+      ]
+    }
+  ]
+}

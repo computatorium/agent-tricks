@@ -10,11 +10,11 @@ import (
 
 	"agenttricks/internal/login"
 	"agenttricks/internal/notify"
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
 	"agenttricks/internal/usage/account"
 	"agenttricks/internal/usage/logs"
 	"agenttricks/internal/usage/plan"
-	"agenttricks/internal/usage/provider"
 )
 
 // Session is the logs store, account tracker, pricer and engine built from
@@ -37,6 +37,9 @@ func Open(c Config) (*Session, error) {
 }
 
 func (s *Session) build(c Config) error {
+	if err := provider.Check(); err != nil {
+		return err
+	}
 	c, err := c.withDefaults()
 	if err != nil {
 		return err
@@ -45,7 +48,7 @@ func (s *Session) build(c Config) error {
 	if err != nil {
 		return err
 	}
-	nicknames := mergeLogins(c, extraDirs)
+	logins := mergeLogins(c, extraDirs)
 	extraKeys, err := ParseKeys(c.Keys)
 	if err != nil {
 		return err
@@ -61,7 +64,7 @@ func (s *Session) build(c Config) error {
 	tracker := account.NewTracker(account.Options{
 		Home: c.Home, Env: c.Env, Has: c.Has, GOOS: c.GOOS, Client: c.Client, Run: c.Run, Now: c.Now,
 		Offline: !querying, Enabled: querying, Poll: c.Poll, CacheDir: c.CacheDir, UseCache: c.UseCache,
-		ExtraDirs: extraDirs, Nicknames: nicknames, ExtraKeys: extraKeys,
+		ExtraDirs: extraDirs, Logins: logins, ExtraKeys: extraKeys,
 	})
 	pricer, err := usage.DefaultPricer(c.Now(), c.StaleAfter)
 	if err != nil {
@@ -79,12 +82,9 @@ func (s *Session) build(c Config) error {
 	return nil
 }
 
-// mergeLogins adds the directories of every account made with ax account to
-// extra, so their logs and limits are read without usage.dirs, and returns
-// their nicknames by directory. A registry that cannot be read adds nothing:
-// the logs of the default accounts still count, and ax account status says
-// what is wrong with the registry.
-func mergeLogins(c Config, extra map[string][]string) map[string]string {
+// Keep the stable login ID with its directory. Two harnesses can use the
+// same path and renaming a login must not reassign its charges.
+func mergeLogins(c Config, extra map[string][]string) map[account.Directory]account.Login {
 	logins := c.Logins
 	if logins == nil {
 		manager, err := login.New(login.Options{Home: c.Home, GOOS: c.GOOS})
@@ -93,19 +93,22 @@ func mergeLogins(c Config, extra map[string][]string) map[string]string {
 		}
 		logins = manager
 	}
-	dirs, err := logins.UsageDirs()
+	registered, err := logins.UsageAccounts()
 	if err != nil {
-		return nil
+		return nil // a broken registry cannot prevent scanning default logs
 	}
-	for harness, list := range dirs {
-		for _, dir := range list {
-			if !slices.Contains(extra[harness], dir) {
-				extra[harness] = append(extra[harness], dir)
-			}
+	byDir := make(map[account.Directory]account.Login, len(registered))
+	for _, entry := range registered {
+		if entry.Dir == "" {
+			continue
 		}
+		if !entry.Default() && !slices.Contains(extra[entry.Harness], entry.Dir) {
+			extra[entry.Harness] = append(extra[entry.Harness], entry.Dir)
+		}
+		key := account.Directory{Harness: entry.Harness, Path: entry.Dir}
+		byDir[key] = account.Login{ID: entry.ID, Nickname: entry.Nickname}
 	}
-	names, _ := logins.Nicknames() // a failure here only leaves the accounts unnamed
-	return names
+	return byDir
 }
 
 func (s *Session) current() *usage.Engine {
@@ -139,6 +142,9 @@ func (s *Session) RefreshAccounts(ctx context.Context) bool {
 
 // Snapshot is everything a card, a document or a dashboard frame shows.
 func (s *Session) Snapshot(f usage.Filter) usage.Snapshot { return s.current().Snapshot(f) }
+
+// Plans returns the same account windows used by the usage report.
+func (s *Session) Plans() []usage.Plan { return s.current().Plans() }
 
 // Reconfigure saves the cache and rebuilds the session from a new Config,
 // for settings that change while the dashboard runs. The logs are read again

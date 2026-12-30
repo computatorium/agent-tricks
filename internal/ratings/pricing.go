@@ -30,6 +30,7 @@ func DataLicense() string { return modelsDevLicense }
 const priceUnit = "per million tokens"
 
 type Price struct {
+	ReasoningEfforts        []string        `json:"reasoning_efforts,omitempty"`
 	Provider                string          `json:"provider"`
 	Route                   string          `json:"route"`
 	ID                      string          `json:"id"`
@@ -111,10 +112,8 @@ func parsePrices(data []byte) ([]Price, error) {
 			dateErr != nil {
 			return nil, fmt.Errorf("invalid price record %d for %q", i+1, p.ID)
 		}
-		for _, rate := range []*float64{p.Input, p.CacheRead, p.CacheWrite, p.Output} {
-			if rate != nil && (*rate < 0 || math.IsInf(*rate, 0) || math.IsNaN(*rate)) {
-				return nil, fmt.Errorf("invalid rate in record %d for %q", i+1, p.ID)
-			}
+		if _, err := p.Schedule(); err != nil {
+			return nil, fmt.Errorf("invalid rate in record %d for %q: %w", i+1, p.ID, err)
 		}
 		key := [3]string{strings.ToLower(p.Provider), strings.ToLower(p.Route), p.ID}
 		if seen[key] {
@@ -162,9 +161,6 @@ func EstimateCost(p Price, usage TokenUsage) (CostEstimate, error) {
 	}
 	if len(p.Terms) != 0 && string(p.Terms) != "null" {
 		estimate.Assumptions = append(estimate.Assumptions, "The source lists additional terms. Check context tiers, modes, and fees for the actual request.")
-	}
-	if strings.EqualFold(p.Provider, "deepseek") && strings.EqualFold(p.Route, "deepseek") {
-		estimate.Assumptions = append(estimate.Assumptions, "DeepSeek base rates are off-peak. Check the provider's on-peak schedule.")
 	}
 	for _, component := range []struct {
 		name   string

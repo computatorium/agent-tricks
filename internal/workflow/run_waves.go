@@ -42,7 +42,17 @@ func (x *execution) wave(ctx context.Context, batch []core.Assignment, file stri
 	if err != nil {
 		return err
 	}
-	x.runFresh(ctx, batch, fresh, results, errs, evidence)
+	if len(fresh) > 0 {
+		if err := x.startWave(ctx, batch, fresh); err != nil {
+			return err
+		}
+		x.runFresh(ctx, batch, fresh, results, errs, evidence)
+		for _, i := range fresh {
+			if errs[i] != nil && ctx.Err() == nil {
+				x.failStep(batch[i].ID)
+			}
+		}
+	}
 	x.cp.Calls = x.run.Calls
 	for i, s := range results {
 		if errs[i] == nil {
@@ -76,6 +86,10 @@ func (x *execution) acceptSaved(ctx context.Context, batch []core.Assignment, fi
 		s, ok := x.cp.Sessions[a.ID]
 		skip := x.skip(a)
 		if !ok && skip {
+			if x.cp.Sessions == nil {
+				x.cp.Sessions = make(map[string]session)
+			}
+			x.cp.Sessions[a.ID] = session{ID: a.ID, Skipped: true}
 			continue
 		}
 		if !ok || s.Skipped != skip {
@@ -173,7 +187,7 @@ func (x *execution) accept(ctx context.Context, a core.Assignment, s session) er
 	if s.Finding != "" {
 		x.findings = append(x.findings, s.Finding)
 	}
-	if len(x.plan.Nodes) == 0 || a.Role == "reviewer" || a.Role == "integrator" || (a.Role == "researcher" && x.group == nil) || reportsUnresolved(a.Role) || !x.writes {
+	if len(x.plan.Nodes) == 0 || a.Role == "reviewer" || a.Role == "integrator" || reportsUnresolved(a.Role) || !x.writes {
 		fmt.Fprintln(x.opts.Out, printable(s.Reply))
 	}
 	fmt.Fprintln(x.opts.Log, "done ", a.ID)

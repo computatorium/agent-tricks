@@ -11,6 +11,11 @@
 /dist/
 /bin/
 
+# Snapshot updater
+/tools/refresh/__pycache__/
+/internal/ratings/.refresh-*/
+/internal/ratings/.refresh.lock/
+
 # Project state ax writes while it runs
 .ax/*.lock
 

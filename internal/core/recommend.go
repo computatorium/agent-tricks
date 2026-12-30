@@ -1,9 +1,13 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+
+	"agenttricks/internal/settings"
 )
 
 // Project is what the recommendation knows about the directory.
@@ -47,25 +51,22 @@ type recommendationRule struct {
 	keywords []string
 	workflow string
 	shapes   [3]string // by project size
-	writes   bool      // the workflow edits files
 	why      string
 }
 
 var recommendationRules = []recommendationRule{
-	{"build then review", []string{"and review", "then review", "with review", "and check it", "and test it"}, "build+review", [3]string{"2x2", "2x2", "2x3"}, true,
+	{"build then review", []string{"and review", "then review", "with review", "and check it", "and test it"}, "build+review", [3]string{"2x2", "2x2", "2x3"},
 		"the task asks for the work and a check of it, so builders go first and reviewers read what they made"},
-	{"security", []string{"security", "vulnerab", "cve", "exploit", "threat"}, "security", [3]string{".x2", ".x3", "2x2"}, false,
+	{"security", []string{"security", "vulnerab", "cve", "exploit", "threat"}, "security", [3]string{".x2", ".x3", "2x2"},
 		"a security question is read-only work for independent reviewers"},
-	{"review", []string{"review", "audit", "critique", "inspect", "look over"}, "review", [3]string{".x2", ".x3", "2x3"}, false,
-		"a review reads and reports, so independent reviewers do it without writing"},
-	{"research", []string{"research", "investigate", "compare", "survey", "find out", "how does", "why does"}, "research", [3]string{".x2", ".x3", ".x4"}, false,
-		"a question needs evidence from several sources, gathered side by side"},
-	{"fix", []string{"fix", "bug", "crash", "regression", "broken", "failing", "error"}, "fix", [3]string{".x1", ".x1", ".x2"}, true,
+	{"review", []string{"review", "audit", "critique", "inspect", "look over", "investigate", "compare", "survey", "find out", "how does", "why does"}, "review", [3]string{".x2", ".x3", "2x3"},
+		"each reviewer reads and reports independently"},
+	{"fix", []string{"fix", "bug", "crash", "regression", "broken", "failing", "error"}, "fix", [3]string{".x1", ".x1", ".x2"},
 		"a fix is one small change at a time, so few writers touch the code"},
-	{"refactor", []string{"refactor", "rename", "migrate", "rewrite", "restructure"}, "refactor", [3]string{".x2", "2x2", "2x3"}, true,
+	{"refactor", []string{"refactor", "rename", "migrate", "rewrite", "restructure"}, "refactor", [3]string{".x2", "2x2", "2x3"},
 		"a wide change splits by area, each lead with its own builders"},
-	{"build", nil, "build", [3]string{".x2", ".x3", "2x3"}, true,
-		"new behavior is built by parallel builders, each with a distinct scope"},
+	{"build", nil, "build", [3]string{".x2", ".x3", "2x3"},
+		"builders can work on separate parts of the change in parallel"},
 }
 
 // Recommendation is a shape and workflow for a task, with the reason.
@@ -83,26 +84,42 @@ var partSplitter = regexp.MustCompile(`(?i)\s+and\s+|[;\n]|,\s`)
 // The rules are recommendationRules, the project's size, and two facts that
 // limit writers: no Git repository means one writer, since writers cannot be
 // isolated, and no checks means the reason says how to add one.
-func Recommend(task string, project Project, workflow string) Recommendation {
-	rule := pickRule(strings.ToLower(task), workflow)
+func (req Request) Recommend(project Project) Recommendation {
+	rule := pickRule(strings.ToLower(req.Task), req.Workflow)
+	workflow := cmp.Or(req.Workflow, rule.workflow)
+	names := WorkflowNames(workflow)
+	writes := !req.ReadOnly && slices.ContainsFunc(names, func(name string) bool {
+		return traits[shapeWorkflowRole(name)].writes != writesNothing
+	})
 	size := sizeOf(project.Files)
-	if len(partSplitter.Split(task, -1)) >= manyPartsTask && size < sizeLarge {
+	if len(partSplitter.Split(req.Task, -1)) >= manyPartsTask && size < sizeLarge {
 		size++
 	}
-	shape := rule.shapes[size]
-	reason := rule.why
-	if rule.writes && !project.Git {
-		shape = ".x1"
-		if strings.Contains(rule.workflow, "+") {
-			shape = "2x1"
+	shape, reason := rule.shapes[size], rule.why
+	if req.ReadOnly {
+		reason = "the team can inspect separate parts of the project without writing"
+	}
+	if len(names) > 1 && workflow != rule.workflow {
+		shape = fmt.Sprintf("%dx1", len(names))
+		reason = "each requested workflow gets one lead and one delegate"
+	}
+	if writes && !project.Git {
+		if len(names) == 1 {
+			shape = ".x1"
+			reason = "one writer avoids conflicting changes because this directory is not a Git repository"
+		} else {
+			shape = fmt.Sprintf("%dx1", len(names))
+			reason = "each workflow gets one delegate. This directory is not a Git repository, so writers cannot be isolated"
 		}
-		reason += "; this directory is not a Git repository, so writers cannot be isolated and the team stays small"
 	}
-	reason += fmt.Sprintf("; %s", projectSummary(project, size))
-	if rule.writes && !project.Checks {
-		reason += "; no test or check command was found, so add --check COMMAND to gate acceptance"
+	if project.Files > 0 {
+		reason = fmt.Sprintf("for %s, %s", projectSummary(project, size), reason)
 	}
-	return Recommendation{Shape: shape, Workflow: rule.workflow, Reason: reason}
+	reason += "."
+	if writes && !project.Checks {
+		reason += " Add --check COMMAND to verify the result."
+	}
+	return Recommendation{Shape: shape, Workflow: workflow, Reason: reason}
 }
 
 // pickRule is the first rule whose keywords appear in the task. When the user
@@ -110,6 +127,20 @@ func Recommend(task string, project Project, workflow string) Recommendation {
 // the shape is recommended.
 func pickRule(task, workflow string) recommendationRule {
 	fallback := recommendationRules[len(recommendationRules)-1]
+	workflow = settings.WorkflowName(workflow)
+	if workflow != "" {
+		role := shapeWorkflowRole(workflow)
+		switch role {
+		case "reviewer":
+			if workflow != "security" {
+				workflow = "review"
+			}
+		case "integrator":
+			fallback.why = "integrators combine revisions into a candidate for review"
+		case "coordinator", "orchestrator":
+			fallback.why = "leads split the task and coordinate the work"
+		}
+	}
 	for _, candidate := range recommendationRules {
 		switch {
 		case workflow != "" && candidate.workflow == workflow:

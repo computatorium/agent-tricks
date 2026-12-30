@@ -217,6 +217,19 @@ func Dot(unicode bool) string {
 	return " - "
 }
 
+// RowCost separates a subtotal of known requests from a complete charge.
+func RowCost(row usage.Row, unicode bool) string {
+	return costText(row.Priced, row.Cost, row.UnpricedRequests, unicode)
+}
+
+func costText(priced usage.Priced, amount float64, unpriced int, unicode bool) string {
+	text := CostCell(priced, amount, unicode)
+	if unpriced > 0 && priced != usage.PricedNone {
+		return text + " known"
+	}
+	return text
+}
+
 // CostCell is a row's spend: a dash if it has no price, with ≈ in front if
 // the price is approximate.
 func CostCell(priced usage.Priced, cost float64, unicode bool) string {

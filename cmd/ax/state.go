@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"agenttricks/internal/catalog"
 	"agenttricks/internal/core"
 	"agenttricks/internal/failure"
 	"agenttricks/internal/measure"
+	"agenttricks/internal/planning"
 	"agenttricks/internal/record"
 	"agenttricks/internal/settings"
 	"agenttricks/internal/workflow"
@@ -131,9 +133,16 @@ func (a app) resumeOrApply(ctx context.Context, cmd string, s record.Store, st r
 	if live, _ := workflow.Live(s, r.ID); live {
 		return failure.New("cannot resume run "+r.ID, "it is running in another process").WithHint("ax progress %s", r.ID)
 	}
-	var p core.Plan
-	if e = json.Unmarshal(r.Plan, &p); e != nil {
+	var saved struct {
+		core.Plan
+		LegacyID string `json:"research_id"`
+	}
+	if e = json.Unmarshal(r.Plan, &saved); e != nil {
 		return e
+	}
+	p := saved.Plan
+	if saved.LegacyID != "" || slices.Contains(core.WorkflowNames(p.Workflow), "research") {
+		return failure.New("cannot resume run "+r.ID, "its workflow has been retired").WithHint("ax history show %s", r.ID)
 	}
 	a.noteResume(r, p)
 	timeout, e := a.o.executionTimeout()
@@ -154,7 +163,7 @@ func (a app) resumeOrApply(ctx context.Context, cmd string, s record.Store, st r
 			return failure.SwitchedOff(cmd+" "+r.ID, gate)
 		}
 	}
-	if e = gatePlan(cfg, p); e != nil {
+	if e = planning.CheckRoles(cfg, p); e != nil {
 		return e
 	}
 	return a.execute(ctx, s, &r, p, timeout, cfg)

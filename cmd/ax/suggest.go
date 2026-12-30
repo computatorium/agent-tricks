@@ -1,12 +1,12 @@
 package main
 
 import (
-	"agenttricks/internal/failure"
 	"context"
 	"strings"
 
 	"agenttricks/internal/advise"
 	"agenttricks/internal/catalog"
+	"agenttricks/internal/failure"
 	"agenttricks/internal/ui"
 )
 
@@ -47,7 +47,11 @@ func runSuggest(_ context.Context, e *env, o options) error {
 		if err != nil {
 			return err
 		}
-		chosen, err := catalog.Resolve(role, cfg.RoleOptions(role, nil))
+		models, err := (app{cfg: cfg, o: o}).inventoryModels()
+		if err != nil {
+			return err
+		}
+		chosen, err := catalog.Resolve(role, cfg.RoleOptions(role, models))
 		if err != nil {
 			return err
 		}

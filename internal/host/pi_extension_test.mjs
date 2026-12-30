@@ -26,7 +26,7 @@ function fixture(aliases = {}, expectedBinary = process.env.AX_BIN, aliasManagem
 			else assert.match(basename(binary), /^ax(?:\.exe)?$/);
 			assert.equal(cwd, "/worktree with spaces");
 			calls.push(args);
-			const builtins = ["help", "version", "lang", "prompt", "command", "harness", "paths", "features", "alias", "plan", "expand", "run", "research", "new-command"];
+			const builtins = ["help", "version", "lang", "prompt", "command", "harness", "paths", "features", "alias", "plan", "expand", "run", "new-command"];
 			if (args[0] === "alias" && args[1] === "resolve") {
 				let expanded = args.slice(5);
 				while (Object.hasOwn(aliases, expanded[0])) {
@@ -37,7 +37,7 @@ function fixture(aliases = {}, expectedBinary = process.env.AX_BIN, aliasManagem
 			if (args[0] === "alias" && !aliasManagement) {
 				return { code: 1, stdout: "", stderr: "alias is disabled" };
 			}
-			const stdout = args[0] === "help" && args[1] === "--json" ? JSON.stringify(builtins) : "command reply";
+			const stdout = args[0] === "help" && args[1] === "--json" ? JSON.stringify(builtins.map(name => ({ name }))) : "command reply";
 			return { code: 0, stdout, stderr: "" };
 		},
 		sendUserMessage: (text, options) => prompts.push({ text, options }),
@@ -98,17 +98,6 @@ test("keeps freeform phrasing in the current thread", async () => {
 	assert.deepEqual(pi.calls, [["help", "--json"], resolve("do")]);
 	assert.deepEqual(pi.prompts, [{
 		text: "/skill:ax " + text,
-		options: { expandPromptTemplates: true, deliverAs: "followUp" },
-	}]);
-});
-
-test("keeps a natural research question and its active conversation together", async () => {
-	const pi = fixture();
-	const question = "research what's the cheapest way to test this?\nKeep the original constraints.";
-	await pi.run(question);
-	assert.deepEqual(pi.calls, []);
-	assert.deepEqual(pi.prompts, [{
-		text: "/skill:ax " + question,
 		options: { expandPromptTemplates: true, deliverAs: "followUp" },
 	}]);
 });
@@ -211,34 +200,6 @@ test("preserves a doubled trailing backslash inside a quoted native argument", a
 	assert.deepEqual(pi.calls, [
 		["help", "--json"], ["harness", "native", "codex", "--", "exec", "C:\\with spaces\\"],
 	]);
-});
-
-test("defaults direct research teams to Pi and preserves explicit hosts", async () => {
-	const pi = fixture();
-	await pi.run("research --agents 3 -- incremental parsing");
-	await pi.run("research search --agents=3 --host codex -- incremental parsing");
-	assert.deepEqual(pi.calls, [
-		["help", "--json"],
-		["research", "--agents", "3", "--host", "pi", "--", "incremental parsing"],
-		["research", "search", "--agents=3", "--host", "codex", "--", "incremental parsing"],
-	]);
-	assert.deepEqual(pi.prompts, []);
-});
-
-test("routes natural research verbs and explicit saved-brief commands", async () => {
-	const pi = fixture();
-	const question = "research list the tradeoffs in this design";
-	await pi.run(question);
-	await pi.run("research list");
-	await pi.run('research show "latest"');
-	assert.deepEqual(pi.calls, [
-		["help", "--json"], ["research", "list", "--host", "pi"],
-		["research", "show", "latest", "--host", "pi"],
-	]);
-	assert.deepEqual(pi.prompts, [{
-		text: "/skill:ax " + question,
-		options: { expandPromptTemplates: true, deliverAs: "followUp" },
-	}]);
 });
 
 test("treats shapes like the Go parser: trimmed and case-insensitive", async () => {

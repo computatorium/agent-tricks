@@ -22,7 +22,7 @@ func providersGrid(s usage.Snapshot, unicode bool) grid {
 		var tokens, requests, cost, portion string
 		share := 0.0
 		if observed {
-			tokens, requests, cost = report.Tokens(row.Tokens()), report.Count(row.Requests), report.CostCell(row.Priced, row.Cost, unicode)
+			tokens, requests, cost = report.Tokens(row.Tokens()), report.Count(row.Requests), report.RowCost(row, unicode)
 			if whole > 0 {
 				share = row.Cost / whole
 				portion = report.Percent(share)

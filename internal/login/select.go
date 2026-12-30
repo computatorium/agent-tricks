@@ -240,6 +240,41 @@ func CheckLaunchSwitch(harness, name string) error {
 		WithHint("ax account use %s %s --everywhere", a.Name, name).Misuse()
 }
 
+// UseForLaunch selects a listed account under the registry lock. A stale
+// dashboard must never resolve an old ID as another account's nickname or
+// change a machine-wide login.
+func (m *Manager) UseForLaunch(ctx context.Context, expected Account) error {
+	if err := CheckLaunchSwitch(expected.Harness, expected.ID); err != nil {
+		return err
+	}
+	adapter, err := Lookup(expected.Harness)
+	if err != nil {
+		return err
+	}
+	return m.update(func(r *Registry) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		found, ok := r.find(adapter.Name, expected.ID)
+		if !ok || found.ID != expected.ID || found.Dir != expected.Dir || !found.Added.Equal(expected.Added) {
+			return failure.New("switch account", "the selected login has changed").Misuse().
+				WithHint("refresh the dashboard and choose an account again")
+		}
+		if r.away(found) {
+			return r.awayFailure(adapter, found, "use")
+		}
+		r.selectGlobal(found)
+		return nil
+	})
+}
+
+func (r *Registry) selectGlobal(account Account) {
+	if r.Current == nil {
+		r.Current = map[string]string{}
+	}
+	r.Current[account.Harness] = account.ID
+}
+
 // Use makes an account the current one in a scope. ScopeEverywhere also
 // moves its login into the harness's default place; a harness with only
 // that place switches there for every scope it supports.
@@ -290,10 +325,7 @@ func (m *Manager) Use(ctx context.Context, harness, name string, scope Scope) (U
 			r.Projects[project][a.Name] = account.ID
 			return nil
 		}
-		if r.Current == nil {
-			r.Current = map[string]string{}
-		}
-		r.Current[a.Name] = account.ID
+		r.selectGlobal(account)
 		return nil
 	})
 	if scope == ScopeProject {

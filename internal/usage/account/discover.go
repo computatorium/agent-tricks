@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 // Harness names whose logins this package finds.
@@ -159,8 +159,9 @@ func (t *Tracker) discover() []source {
 }
 
 func (t *Tracker) loginSource(kind loginKind, dir string) (source, bool) {
+	login := t.opts.Logins[Directory{kind.harness, filepath.Clean(dir)}]
 	account := usage.Account{Key: t.dirKey(kind, dir), Provider: kind.provider, Kind: usage.AccountSubscription,
-		Nickname: t.opts.Nicknames[filepath.Clean(dir)], Label: strings.TrimPrefix(filepath.Base(dir), "."), Source: t.tilde(filepath.Join(dir, kind.marker)), Harness: kind.harness}
+		LoginID: login.ID, Nickname: login.Nickname, Label: strings.TrimPrefix(filepath.Base(dir), "."), Source: t.tilde(filepath.Join(dir, kind.marker)), Harness: kind.harness}
 	_, markerErr := os.Stat(filepath.Join(dir, kind.marker))
 	src := source{account: account}
 	switch kind.harness {

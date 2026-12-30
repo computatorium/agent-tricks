@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"agenttricks/internal/usage/provider"
+	"agenttricks/internal/provider"
 )
 
 const (

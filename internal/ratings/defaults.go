@@ -32,7 +32,7 @@ func evidenceDefault(provider, role string, families []string) (catalog.RoleDefa
 
 func isWorkerRole(role string) bool {
 	switch role {
-	case "builder", "fixer", "researcher", "coordinator":
+	case "builder", "fixer", "coordinator":
 		return true
 	}
 	return false

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"agenttricks/internal/catalog"
 	"agenttricks/internal/core"
 	"agenttricks/internal/ratings"
 )
@@ -34,7 +35,15 @@ func TestPublicRefreshRetiresSeedModelInListMatrixAndPlan(t *testing.T) {
 		{"models", "matrix", "--ids", "--json"},
 	} {
 		out := commandOutput(t, call, args...)
-		if strings.Contains(out, removed) || !strings.Contains(out, remaining) {
+		ids := strings.Fields(out)
+		if args[1] == "matrix" {
+			var matrix catalog.MatrixTable
+			if err := json.Unmarshal([]byte(out), &matrix); err != nil {
+				t.Fatal(err)
+			}
+			ids = slices.Concat(matrix.Rows...)
+		}
+		if slices.Contains(ids, removed) || !slices.Contains(ids, remaining) {
 			t.Fatalf("%v should contain %s and omit %s", args, remaining, removed)
 		}
 	}
@@ -55,7 +64,24 @@ func TestPublicRefreshRetiresSeedModelInListMatrixAndPlan(t *testing.T) {
 
 func TestBuiltInPublicModelCanBeSelectedByBareID(t *testing.T) {
 	call := testCLI(t)
-	const model = "gpt-4.1-nano"
+	prices, err := ratings.ReadPrices("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Choose a public ID outside the curated selectors. Providers retire
+	// individual models between snapshots.
+	curated := catalog.Models()
+	var model string
+	for _, p := range prices {
+		if p.Route == "openai" && p.Status == "" && !p.Archived && !strings.Contains(p.ID, "/") &&
+			!slices.ContainsFunc(curated, func(m catalog.Model) bool { return m.Route == p.Route && m.ID == p.ID }) {
+			model = p.ID
+			break
+		}
+	}
+	if model == "" {
+		t.Fatal("no published OpenAI model beyond the curated selectors")
+	}
 	if out := commandOutput(t, call, "models", "list", "--provider", "openai"); !slices.Contains(strings.Fields(out), model) {
 		t.Fatalf("public list does not include %s", model)
 	}

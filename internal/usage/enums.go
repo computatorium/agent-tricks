@@ -57,7 +57,7 @@ type Priced string
 
 const (
 	PricedExact    Priced = "exact"    // the model's own list price
-	PricedApprox   Priced = "approx"   // a base model's list price
+	PricedApprox   Priced = "approx"   // a related model, tier or cache rate
 	PricedRecorded Priced = "recorded" // the cost the harness logged
 	PricedNone     Priced = "none"     // no price: tokens counted, not costed
 )

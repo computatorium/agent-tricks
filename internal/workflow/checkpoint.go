@@ -15,36 +15,27 @@ import (
 	"agenttricks/internal/core"
 	"agenttricks/internal/host"
 	"agenttricks/internal/record"
-	"agenttricks/internal/research"
 )
 
 type session struct {
 	ID, Reply, Finding, SentModel string
-	Started                       bool   `json:"-"`
-	FollowUp, Clarification       string `json:",omitempty"`
+	Started                       bool `json:"-"`
 	Assignments                   map[string]string
 	Patch                         []byte
 	Skipped                       bool
 	Usage                         host.Usage
-	Notes                         []research.Note `json:",omitempty"`
 	Elapsed                       time.Duration
 }
 type checkpoint struct {
-	Calls                 int
-	Sessions              map[string]session `json:",omitempty"`
-	Files                 map[string]string  `json:",omitempty"`
-	ReadOnly              bool
-	Base                  string
-	InputRevision         string          `json:",omitempty"`
-	Subdir                string          `json:",omitempty"`
-	ReviewInput           string          `json:",omitempty"`
-	PrivateState          string          `json:",omitempty"`
-	ResearchVersion       int             `json:",omitempty"`
-	ResearchTemplate      research.Search `json:",omitempty"`
-	SavedResearchHandoff  string          `json:",omitempty"`
-	SavedResearchSources  []int           `json:",omitempty"`
-	SavedResearchPassages []int           `json:",omitempty"`
-	ResearchSeed          string          `json:",omitempty"`
+	Calls         int
+	Sessions      map[string]session `json:",omitempty"`
+	Files         map[string]string  `json:",omitempty"`
+	ReadOnly      bool
+	Base          string
+	InputRevision string `json:",omitempty"`
+	Subdir        string `json:",omitempty"`
+	ReviewInput   string `json:",omitempty"`
+	PrivateState  string `json:",omitempty"`
 }
 
 func saveCheckpoint(path string, cp checkpoint) error {

@@ -1,7 +1,6 @@
 package refresh
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,35 +10,23 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/ratings"
 )
 
 const modelsPriceURL = "https://models.dev/api.json"
 const routerPriceURL = "https://openrouter.ai/api/v1/models"
-const supplementDate = "2026-11-17"
-
-var directPrices = [...]struct{ sourceID, official string }{
-	{"openai", "https://developers.openai.com/api/docs/pricing"},
-	{"anthropic", claudePriceURL},
-	{"google", "https://aistudio.google.com/docs/pricing"},
-	{"alibaba", alibabaPriceURL},
-	{"deepseek", "https://api-docs.deepseek.com/quick_start/pricing/"},
-	{"mistral", "https://docs.mistral.ai/models"},
-	{"xai", "https://docs.x.ai/developers/models"},
-	{"zai", "https://docs.z.ai/guides/overview/pricing"},
-	{"moonshotai", "https://platform.kimi.ai/docs/pricing/chat"},
-}
-
-const claudePriceURL = "https://platform.claude.com/docs/en/about-claude/pricing"
-const alibabaPriceURL = "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
 const routerOfficialPriceURL = "https://openrouter.ai/models"
 
 type priceKey struct{ provider, id string }
 type priceRow map[string]any
 
 type priceMetadata struct {
+	ReasoningOptions []struct {
+		Type   string          `json:"type"`
+		Values json.RawMessage `json:"values"`
+	} `json:"reasoning_options"`
 	Family           string          `json:"family"`
 	ReleaseDate      string          `json:"release_date"`
 	CanonicalModelID string          `json:"canonical_model_id"`
@@ -118,7 +105,7 @@ func prices(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeRows(*output, rows, ratings.ReadPrices, nil); err != nil {
+	if err := savePrices(*output, rows, *date); err != nil {
 		return err
 	}
 	fmt.Printf("%d model prices written to %s\n", len(rows), *output)
@@ -134,27 +121,14 @@ func collectPrices(modelsJSON, routerJSON []byte, date string) ([]priceRow, erro
 		return nil, fmt.Errorf("models.dev catalog: %w", err)
 	}
 	rows := make(map[priceKey]priceRow)
-	for _, source := range directPrices {
-		entries := models[source.sourceID].Models
-		if len(entries) == 0 {
-			return nil, fmt.Errorf("empty upstream provider: %s", source.sourceID)
-		}
-		provider := source.sourceID
-		if provider == "moonshotai" {
-			provider = "moonshot"
-		}
-		before := len(rows)
-		for id, raw := range entries {
-			row, err := directPrice(provider, id, source.official, date, raw)
-			if err != nil {
-				return nil, fmt.Errorf("model %s/%s: %w", provider, id, err)
+	if err := provider.Check(); err != nil {
+		return nil, err
+	}
+	for _, source := range provider.All() {
+		if source.ModelsDev != "" {
+			if err := addProviderPrices(rows, source, models[source.ModelsDev].Models, date); err != nil {
+				return nil, err
 			}
-			if row != nil {
-				rows[priceKey{provider, id}] = row
-			}
-		}
-		if len(rows) == before {
-			return nil, fmt.Errorf("no text models in upstream provider: %s", source.sourceID)
 		}
 	}
 	var router struct {
@@ -167,31 +141,65 @@ func collectPrices(modelsJSON, routerJSON []byte, date string) ([]priceRow, erro
 		return nil, fmt.Errorf("empty upstream OpenRouter catalog")
 	}
 	before := len(rows)
+	priced := false
 	for _, model := range router.Data {
 		row, err := routerPrice(model, models["openrouter"].Models[model.ID], date)
 		if err != nil {
 			return nil, fmt.Errorf("OpenRouter model %q: %w", model.ID, err)
 		}
 		if row != nil {
-			rows[priceKey{"openrouter", model.ID}] = row
+			key := priceKey{"openrouter", model.ID}
+			if rows[key] != nil {
+				return nil, fmt.Errorf("duplicate OpenRouter model %q", model.ID)
+			}
+			rows[key] = row
+			priced = priced || row.hasBaseRates()
 		}
 	}
 	if len(rows) == before {
 		return nil, fmt.Errorf("no text models in upstream OpenRouter catalog")
 	}
-	addPriceSupplements(rows, date)
-	keys := make([]priceKey, 0, len(rows))
-	for key := range rows {
-		keys = append(keys, key)
+	if !priced {
+		return nil, fmt.Errorf("no usable upstream rates for OpenRouter")
 	}
-	slices.SortFunc(keys, func(a, b priceKey) int {
-		return cmp.Or(strings.Compare(a.provider, b.provider), strings.Compare(a.id, b.id))
-	})
-	result := make([]priceRow, 0, len(keys))
-	for _, key := range keys {
-		result = append(result, rows[key])
+	if err := addPriceSupplements(rows, date); err != nil {
+		return nil, err
 	}
+	result := make([]priceRow, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, row)
+	}
+	sortListings(result)
 	return result, nil
+}
+
+func (row priceRow) hasBaseRates() bool {
+	return hasRate(row["input_usd_per_million"]) && hasRate(row["output_usd_per_million"])
+}
+
+func addProviderPrices(rows map[priceKey]priceRow, source provider.Info, entries map[string]json.RawMessage, date string) error {
+	if len(entries) == 0 {
+		return fmt.Errorf("empty upstream provider: %s", source.ModelsDev)
+	}
+	before := len(rows)
+	priced := false
+	for id, raw := range entries {
+		row, err := directPrice(source.ID, id, source.PriceURL, date, raw)
+		if err != nil {
+			return fmt.Errorf("model %s/%s: %w", source.ID, id, err)
+		}
+		if row != nil {
+			rows[priceKey{source.ID, id}] = row
+			priced = priced || row.hasBaseRates()
+		}
+	}
+	if len(rows) == before {
+		return fmt.Errorf("no text models in upstream provider: %s", source.ModelsDev)
+	}
+	if !priced {
+		return fmt.Errorf("no usable upstream rates for %s", source.ModelsDev)
+	}
+	return nil
 }
 
 func directPrice(provider, id, official, date string, raw json.RawMessage) (priceRow, error) {
@@ -245,6 +253,12 @@ func directPrice(provider, id, official, date string, raw json.RawMessage) (pric
 }
 
 func copyPriceMetadata(row priceRow, model priceMetadata) {
+	for _, option := range model.ReasoningOptions {
+		if option.Type == "effort" && len(option.Values) > 0 {
+			row["reasoning_efforts"] = option.Values
+			break
+		}
+	}
 	setPriceText(row, "family", model.Family)
 	setPriceText(row, "release_date", model.ReleaseDate)
 	setPriceText(row, "canonical_model_id", model.CanonicalModelID)
@@ -289,58 +303,4 @@ func priceTerms(row priceRow) map[string]any {
 		row["terms"] = terms
 	}
 	return terms
-}
-
-func addPriceSupplements(rows map[priceKey]priceRow, date string) {
-	if date < supplementDate {
-		return
-	}
-	supplements := [...]struct {
-		key                priceKey
-		name, source       string
-		input, output, hit float64
-	}{
-		{priceKey{"anthropic", "claude-mythos-5-2"}, "Claude Mythos 5.2", claudePriceURL, 8, 40, .20},
-		{priceKey{"alibaba", "qwen4-max"}, "Qwen4 Max", alibabaPriceURL, 1.413, 4.24, .071},
-		{priceKey{"mistral", "mistral-large-4-0"}, "Mistral Large 4", "https://docs.mistral.ai/models/mistral-large-4", .7, 2.1, .07},
-	}
-	for _, item := range supplements {
-		if _, ok := rows[item.key]; !ok {
-			rows[item.key] = priceRow{
-				"provider": item.key.provider, "id": item.key.id, "name": item.name, "source": item.source, "official": item.source,
-				"as_of": supplementDate, "input_usd_per_million": item.input, "output_usd_per_million": item.output,
-				"cache_read_usd_per_million": item.hit,
-			}
-		}
-	}
-	for _, item := range [...]struct {
-		id          string
-		short, long float64
-	}{
-		{"claude-fable-5-2", 10, 16},
-		{"claude-mythos-5-2", 10, 16},
-		{"claude-opus-5-5", 5, 8},
-		{"claude-sonnet-5-5", 2.5, 4},
-	} {
-		if row := rows[priceKey{"anthropic", item.id}]; row != nil {
-			if !hasRate(row["cache_write_usd_per_million"]) {
-				row["cache_write_usd_per_million"] = item.short // only where upstream gives no rate
-			}
-			priceTerms(row)["cache_write_usd_per_million_by_ttl"] = map[string]any{
-				"5_minutes": item.short, "1_hour": item.long, "source": claudePriceURL, "as_of": supplementDate,
-			}
-		}
-	}
-	if date > "2026-11-30" {
-		return
-	}
-	for _, id := range []string{"gemini-4-carbon", "gemini-4-argon"} {
-		if row := rows[priceKey{"google", id}]; row != nil {
-			priceTerms(row)["google_cloud_global"] = map[string]any{
-				"through": "2026-11-30", "input_usd_per_million": 2, "output_usd_per_million": 10,
-				"from_2026_12_01": map[string]any{"input_usd_per_million": 4, "output_usd_per_million": 20},
-				"source":          "https://cloud.google.com/model-garden/pricing",
-			}
-		}
-	}
 }

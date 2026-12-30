@@ -162,43 +162,24 @@ func (m *Manager) Status(harness string) ([]HarnessStatus, error) {
 	return out, nil
 }
 
-// Nicknames names each account directory the registry holds, for listings
-// that show a directory's account by what the user calls it. A harness's
-// default directory is named too once it has another account to tell apart
-// from; before that the name would only be noise.
-func (m *Manager) Nicknames() (map[string]string, error) {
+// UsageAccounts takes a single snapshot of the directory registry. A
+// default directory needs a name only when another login exists.
+func (m *Manager) UsageAccounts() ([]Account, error) {
 	r, err := m.load()
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]string{}
-	for _, account := range r.Accounts {
-		if account.Dir != "" {
-			out[filepath.Clean(account.Dir)] = account.Nickname
+	var out []Account
+	for _, adapter := range Adapters() {
+		if !adapter.Supports(PlacementDir) {
+			continue
 		}
-	}
-	for _, a := range Adapters() {
-		if len(r.accounts(a.Name)) > 1 && a.Supports(PlacementDir) {
-			def, _ := r.find(a.Name, DefaultID) // the default is always found
-			out[filepath.Clean(a.DefaultDir(m.machine.Home))] = def.Nickname
+		accounts := r.accounts(adapter.Name)
+		if len(accounts) < 2 && accounts[0].Nickname == DefaultID {
+			continue
 		}
-	}
-	return out, nil
-}
-
-// UsageDirs lists, by harness, the account directories the usage tracker
-// should read besides the defaults. Each is exactly the value the launcher
-// gives the harness's variable, which is what Claude's keychain name hashes.
-func (m *Manager) UsageDirs() (map[string][]string, error) {
-	r, err := m.load()
-	if err != nil {
-		return nil, err
-	}
-	out := map[string][]string{}
-	for _, account := range r.Accounts {
-		if account.Dir != "" {
-			out[account.Harness] = append(out[account.Harness], account.Dir)
-		}
+		accounts[0].Dir = filepath.Clean(adapter.DefaultDir(m.machine.Home))
+		out = append(out, accounts...)
 	}
 	return out, nil
 }

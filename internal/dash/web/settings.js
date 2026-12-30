@@ -3,7 +3,7 @@ import {element, heading, options} from "./dom.js";
 const names = {
   "dash.screen": "Starting screen",
   "dash.interval": "Activity check interval",
-  "dash.logo": "Overview logo",
+  "dash.logo": "Terminal logo",
   "dash.tips": "Tips to show",
   "usage.range": "Default date range",
   "usage.filter": "Default usage filter",
@@ -20,6 +20,8 @@ const names = {
 };
 
 const labels = {
+  overview: "Usage summary",
+  plans: "Account limits",
   today: "Today",
   "7d": "Last 7 days",
   "30d": "Last 30 days",
@@ -42,7 +44,22 @@ function category(spec) {
   return spec.group;
 }
 
+function choices(spec) {
+  const set = element("fieldset", "setting-choices");
+  set.id = "setting-" + spec.name;
+  for (const value of spec.values) {
+    const label = element("label");
+    const box = element("input");
+    box.type = "checkbox";
+    box.value = value;
+    label.append(box, heading(value.replaceAll("-", " ")));
+    set.append(label);
+  }
+  return set;
+}
+
 function field(spec) {
+  if (spec.kind === "list" && spec.values?.length) return choices(spec);
   const toggle = spec.kind === "bool" || (spec.kind === "enum" && spec.values?.length === 2 && spec.values.includes("on") && spec.values.includes("off"));
   const select = !toggle && spec.kind === "enum";
   const input = element(select ? "select" : "input");
@@ -58,17 +75,30 @@ function field(spec) {
   return input;
 }
 
+export function orderedChoices(values, saved) {
+  const selected = new Set(saved.split(",").map(value => value.trim()));
+  return values.filter(value => selected.has(value)).join(",");
+}
+
 function stateOf(input, spec, status, save) {
   const enabled = spec.kind === "bool" ? "true" : "on";
   const disabled = spec.kind === "bool" ? "false" : "off";
   const checkbox = input.type === "checkbox";
-  const value = () => checkbox ? (input.checked ? enabled : disabled) : input.value;
+  const boxes = input.tagName === "FIELDSET" ? [...input.querySelectorAll("input")] : null;
+  const value = () => {
+    if (boxes) return boxes.filter(box => box.checked).map(box => box.value).join(",");
+    return checkbox ? (input.checked ? enabled : disabled) : input.value;
+  };
   const show = saved => {
-    if (checkbox) input.checked = saved === enabled;
+    if (boxes) {
+      const selected = new Set(saved.split(",").map(value => value.trim()));
+      for (const box of boxes) box.checked = selected.has(box.value);
+    } else if (checkbox) input.checked = saved === enabled;
     else input.value = saved;
   };
   let timer, saving = false, queued = false, edited = false;
   function refresh(saved) {
+    if (boxes) saved = orderedChoices(spec.values, saved);
     const current = value();
     const wasSaved = current === input.dataset.saved;
     if (!saving && !timer && wasSaved) {
@@ -117,7 +147,7 @@ function stateOf(input, spec, status, save) {
   }
   input.addEventListener("input", event => {
     edited = true;
-    if (checkbox || input.tagName === "SELECT" || event.isComposing) return;
+    if (boxes || checkbox || input.tagName === "SELECT" || event.isComposing) return;
     status.textContent = "";
     clearTimeout(timer);
     timer = setTimeout(commit, saveDelay);
@@ -128,7 +158,7 @@ function stateOf(input, spec, status, save) {
   });
   input.addEventListener("blur", () => commit());
   show(spec.value);
-  input.dataset.saved = spec.value;
+  input.dataset.saved = value();
   return {refresh, commit};
 }
 
@@ -136,10 +166,14 @@ function settingForm(spec, save) {
   const row = element("form", "setting");
   const copy = element("div", "setting-copy");
   const input = field(spec);
-  const label = element("label", "", names[spec.name] || heading(spec.name.split(".").at(-1).replaceAll("_", " ")));
+  const list = input.tagName === "FIELDSET";
+  const label = element(list ? "span" : "label", "setting-label", names[spec.name] || heading(spec.name.split(".").at(-1).replaceAll("_", " ")));
   const meaning = element("p", "", spec.meaning);
   meaning.id = "meaning-" + spec.name;
-  label.htmlFor = input.id;
+  if (list) {
+    label.id = "label-" + spec.name;
+    input.setAttribute("aria-labelledby", label.id);
+  } else label.htmlFor = input.id;
   const key = element("code", "setting-key", spec.name);
   copy.append(label, meaning, key);
   const control = element("div", "setting-control");
@@ -173,6 +207,13 @@ function filterSettings(group, term, empty) {
   for (const section of group.querySelectorAll(".settings-group")) {
     for (const row of section.querySelectorAll(".setting")) row.hidden = !row.textContent.toLowerCase().includes(search);
     section.hidden = !section.querySelector(".setting:not([hidden])");
+    if (search) {
+      section.dataset.beforeSearch ??= String(section.open);
+      section.open = !section.hidden;
+    } else if (section.dataset.beforeSearch != null) {
+      section.open = section.dataset.beforeSearch === "true";
+      delete section.dataset.beforeSearch;
+    }
     any ||= !section.hidden;
   }
   empty.hidden = any;
@@ -188,7 +229,13 @@ export function settingsView(settings, save, previous) {
   search.type = "search";
   search.placeholder = "Find a setting";
   search.setAttribute("aria-label", "Find a setting");
-  group.append(search);
+  const tools = element("div", "settings-tools");
+  const showKeys = element("label");
+  const toggle = element("input");
+  toggle.type = "checkbox";
+  showKeys.append(toggle, "Show setting keys");
+  tools.append(search, showKeys);
+  group.append(tools);
   const entries = new Map(preferenceOrder.map(title => [title, []]));
   for (const spec of settings || []) {
     const title = category(spec);
@@ -197,10 +244,11 @@ export function settingsView(settings, save, previous) {
   }
   for (const [title, specs] of entries) {
     if (!specs.length) continue;
-    const section = element("section", "settings-group");
+    const section = element("details", "settings-group");
+    section.open = title === "Dashboard" || title === "Usage defaults";
     const list = element("div", "settings-list");
     specs.forEach(spec => list.append(settingForm(spec, save)));
-    section.append(element("h2", "", title), list);
+    section.append(element("summary", "", title), list);
     group.append(section);
   }
   const empty = element("p", "empty", "No settings match your search.");

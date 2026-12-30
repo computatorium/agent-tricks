@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -187,9 +188,16 @@ func TestOpenCodeRestrictionProbesRunConcurrently(t *testing.T) {
 	}
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "opencode")
-	const delay = "0.5"
-	script := `#!/bin/sh
-sleep ` + delay + `
+	// Each independent probe must start before any of them can finish.
+	// The version check may start in a different working directory.
+	const script = `#!/bin/sh
+cd "${0%/*}" || exit 1
+case "$1 $2" in
+"--version "*) : > version ;;
+"debug config") : > config ;;
+"debug agents") : > agents ;;
+esac
+while [ ! -f version ] || [ ! -f config ] || [ ! -f agents ]; do sleep 0.01; done
 case "$1 $2" in
 "--version "*) echo "opencode v2.0.0" ;;
 "debug config") echo '[{"info":{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"},{"action":"plugin.use","resource":"*","effect":"deny"},{"action":"skill.use","resource":"*","effect":"deny"},{"action":"websearch.use","resource":"*","effect":"deny"}]}}]' ;;
@@ -199,15 +207,14 @@ esac
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	_, err := restrictOpenCode(t.Context(), binary, Request{Dir: dir}, Invocation{})
-	elapsed := time.Since(start)
+	ctx, cancel := context.WithTimeout(t.Context(), 1700*time.Millisecond)
+	defer cancel()
+	_, err := restrictOpenCode(ctx, binary, Request{Dir: dir}, Invocation{})
+	if ctx.Err() != nil {
+		t.Fatalf("startup probes did not finish concurrently: %v", err)
+	}
 	// The fixture cannot apply the profile, so the last step reports that; every probe has run by then.
 	if err == nil || !strings.Contains(err.Error(), "did not apply the ax read-only permission profile") {
 		t.Fatalf("restriction = %v", err)
-	}
-	// Four sequential calls would need two seconds; three at once and one more need about one.
-	if elapsed > 1700*time.Millisecond {
-		t.Fatalf("restriction took %v; the independent probes ran one after another", elapsed)
 	}
 }

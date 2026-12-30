@@ -15,7 +15,6 @@ type category string
 
 const (
 	categoryWork     category = "Work"
-	categoryResearch category = "Research"
 	categoryModels   category = "Models"
 	categoryUsage    category = "Usage"
 	categorySystem   category = "System"
@@ -24,7 +23,7 @@ const (
 )
 
 // categories lists every category in help order.
-var categories = []category{categoryWork, categoryResearch, categoryModels, categoryUsage, categorySystem, categoryHarness, categorySettings}
+var categories = []category{categoryWork, categoryModels, categoryUsage, categorySystem, categoryHarness, categorySettings}
 
 // flagSpec describes one option of a command. An empty value makes it a switch.
 type flagSpec struct{ name, value, summary string }
@@ -33,6 +32,7 @@ type flagSpec struct{ name, value, summary string }
 // switches, parsing and dispatch all read it.
 type command struct {
 	name     string
+	primary  bool // displayed in the short help overview
 	category category
 	summary  string
 	usage    string // the words after "ax NAME"
@@ -44,7 +44,7 @@ type command struct {
 	hiddenSubs []string
 	// defaultWord stands in when no subcommand word is given. With
 	// leadingDefault it is also put in front of a first word that is not a
-	// subcommand, so ax research "question" means ax research search "question".
+	// subcommand.
 	defaultWord    string
 	leadingDefault bool
 	gate           gatePolicy
@@ -78,9 +78,9 @@ func allCommands() []*command {
 	return []*command{
 		&planCommand, &expandRow, &runCommand, &resumeCommand, &progressCommand, &applyCommand, &historyCommand, &evalCommand,
 		&goalCommand, &migrateCommand, &benchCommand, &recipeCommand, &langCommand, &agentsCommand,
-		&researchCommand, &modelsCommand, &suggestCommand, &usageCommand, &dashCommand,
+		&modelsCommand, &suggestCommand, &dashCommand, &usageCommand, &accountCommand,
 		&pathsCommand, &awakeCommand, &notifyCommand, &resetCommand, &doctorCommand, &helpCommand, &versionCommand,
-		&hookCommand, &harnessCommand, &skillCommand, &installCommand, &uninstallCommand, &accountCommand,
+		&hookCommand, &harnessCommand, &skillCommand, &installCommand, &uninstallCommand,
 		&configCommand, &enableCommand, &disableCommand, &aliasRow, &profileCommand, &promptCommand, &userCommand, &featuresCommand,
 	}
 }

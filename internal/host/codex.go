@@ -43,7 +43,6 @@ func codexAdapter() adapter {
 			ReadOnly:       true,
 			WorkspaceWrite: true,
 		},
-		models:    roleModels{budget: "luna@latest"},
 		build:     codexInvocation,
 		preflight: preflightCodex,
 		restrict:  restrictCodexTools,

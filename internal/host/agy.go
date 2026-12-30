@@ -38,7 +38,6 @@ func agyAdapter() adapter {
 			Effort:       true,
 			ReadOnly:     true,
 		},
-		models:    roleModels{byEffort: "google/gemini-3.8-flash-"},
 		build:     buildAGY,
 		preflight: preflightAGY,
 		skillDir:  agySkillDir,

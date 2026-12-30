@@ -48,11 +48,16 @@ func TestEstimateCostDistinguishesZeroAndUnknown(t *testing.T) {
 
 func TestPricesCommandReadsSnapshotAndReplacement(t *testing.T) {
 	var out bytes.Buffer
-	err := priceCommand("prices", []string{"--provider", "openai", "--model", "gpt-6.2-astra"}, &out)
+	prices, err := ReadPrices("")
+	if err != nil || len(prices) == 0 {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	sample := prices[0]
+	err = priceCommand("prices", []string{"--provider", sample.Provider, "--model", sample.ID}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"USD per million text tokens", "gpt-6.2-astra", "2026-11-17", "https://"} {
+	for _, expected := range []string{"USD per million text tokens", sample.ID, sample.Date, "https://"} {
 		if !strings.Contains(out.String(), expected) {
 			t.Fatalf("missing %q from %q", expected, out.String())
 		}
@@ -78,5 +83,25 @@ func TestPricesCommandReadsSnapshotAndReplacement(t *testing.T) {
 	if estimate.Price.Route != "lab-east" || estimate.Price.Currency != "USD" || estimate.Price.Unit != priceUnit ||
 		estimate.TotalUSD != nil || estimate.KnownUSD != 0.4 {
 		t.Fatalf("price command = %+v", estimate)
+	}
+}
+
+func TestNestedTermsCannotPublishInvalidPrices(t *testing.T) {
+	for _, terms := range []string{
+		`{"overrides":[{"prompt":"-1","min_prompt_tokens":100}]}`,
+		`{"overrides":[{"completion":"1e310","min_prompt_tokens":100}]}`,
+		`{"overrides":[{"completion":"1e302","min_prompt_tokens":100}]}`,
+		`{"overrides":[{"utc_start":1560,"utc_end":2200}]}`,
+		`{"overrides":[{"utc_start":100}]}`,
+		`{"tiers":[{"input":-2,"tier":{"type":"context","size":100}}]}`,
+		`{"tiers":[{"input":2,"tier":{"type":"context","size":-1}}]}`,
+		`{"context_over_200k":{"cache_write":-1}}`,
+		`{"cache_write_usd_per_million_by_ttl":{"1_hour":-0.1}}`,
+		`{"input_cache_write_1h":"-1"}`,
+	} {
+		data := `[{"id":"unit","provider":"local","as_of":"2026-01-01","source":"https://example.org","terms":` + terms + "}]"
+		if _, err := parsePrices([]byte(data)); err == nil {
+			t.Errorf("accepted %s", terms)
+		}
 	}
 }

@@ -6,8 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"agenttricks/internal/provider"
+	"agenttricks/internal/ratings"
 )
 
+const supplementDate = "2026-11-17"
 const priceTextFixture = `{"name":"Example","family":"test","limit":{"context":1200,"output":100},"modalities":{"input":["text"],"output":["text"]},"tool_call":false,"cost":{"input":0,"output":2,"cache_read":null,"cache_write":0.03,"extra":{"tier":"standard"}}}`
 const priceImageFixture = `{"name":"Image","modalities":{"output":["image"]},"cost":{"input":"not a text rate"}}`
 const priceRouterFixture = `{"data":[{"id":"test/My.Name:v2","name":"Routed","created":1760000000,"context_length":1600,"top_provider":{"max_completion_tokens":100},"architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools","reasoning"],"pricing":{"prompt":"0.00000003125","completion":"0","input_cache_read":"-1","image":"0.2"}},{"id":"test/image","name":"Image","architecture":{"output_modalities":["image"]}}]}`
@@ -15,8 +19,11 @@ const priceRouterFixture = `{"data":[{"id":"test/My.Name:v2","name":"Routed","cr
 func priceModelsFixture(t *testing.T, additions map[string]map[string]json.RawMessage) []byte {
 	t.Helper()
 	models := make(map[string]map[string]map[string]json.RawMessage)
-	for _, source := range directPrices {
-		models[source.sourceID] = map[string]map[string]json.RawMessage{"models": {
+	for _, source := range provider.All() {
+		if source.ModelsDev == "" {
+			continue
+		}
+		models[source.ModelsDev] = map[string]map[string]json.RawMessage{"models": {
 			"text": json.RawMessage(priceTextFixture), "image": json.RawMessage(priceImageFixture),
 		}}
 	}
@@ -179,6 +186,133 @@ func TestCacheWriteRatesFillGapsOnlyOnAnyDate(t *testing.T) {
 		}
 		if raw, ok := rates["claude-sonnet-5-5"].(json.RawMessage); !ok || string(raw) != "0.03" {
 			t.Errorf("%s: sonnet cache-write rate = %v, want upstream 0.03", date, rates["claude-sonnet-5-5"])
+		}
+	}
+}
+
+func TestBundledRefreshData(t *testing.T) {
+	if _, err := epochBenchmarks(); err != nil {
+		t.Fatal(err)
+	}
+	var list []supplement
+	if err := json.Unmarshal(additions, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		k := priceKey{s.Provider, s.ID}
+		row := priceRow{"id": s.ID, "provider": s.Provider, "source": s.Source, "as_of": s.AsOf}
+		if err := addPriceSupplements(map[priceKey]priceRow{k: row}, s.AsOf); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeRows(filepath.Join(t.TempDir(), "supplement.json"), []priceRow{row}, ratings.ReadPrices, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestFeedWinsOverFallbackAndPromotionExpires(t *testing.T) {
+	const key = "cache_write_usd_per_million_by_ttl"
+	k := priceKey{"anthropic", "claude-fable-5-2"}
+	g := priceKey{"google", "gemini-4-carbon"}
+	row := priceRow{"cache_write_usd_per_million": 0.0, "terms": map[string]any{key: "upstream"}}
+	rows := map[priceKey]priceRow{k: row, g: {}}
+	if err := addPriceSupplements(rows, "2026-12-01"); err != nil {
+		t.Fatal(err)
+	}
+	if row["cache_write_usd_per_million"] != 0.0 || priceTerms(row)[key] != "upstream" || rows[g]["terms"] != nil {
+		t.Fatal(rows)
+	}
+}
+
+func TestBadTermsKeepPreviousSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	models, router, out := filepath.Join(dir, "models"), filepath.Join(dir, "router"), filepath.Join(dir, "out")
+	bad := strings.Replace(priceRouterFixture, `"image":"0.2"`, `"overrides":[{"prompt":"-1","min_prompt_tokens":2000}]`, 1)
+	for p, data := range map[string][]byte{models: priceModelsFixture(t, nil), router: []byte(bad), out: []byte("[]")} {
+		if err := os.WriteFile(p, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := prices([]string{"--models-file", models, "--router-file", router, "--output", out})
+	if err == nil || !strings.Contains(err.Error(), "invalid route override") {
+		t.Fatalf("unexpected validation error: %v", err)
+	}
+	if data, err := os.ReadFile(out); err != nil || string(data) != "[]" {
+		t.Fatalf("old snapshot lost, %s: %v", data, err)
+	}
+}
+
+func TestRefreshPreservesSupportedEfforts(t *testing.T) {
+	data := json.RawMessage(`{"name":"Text","modalities":{"output":["text"]},"reasoning_options":[{"type":"toggle"},{"type":"effort","values":["low","high"]}]}`)
+	row, err := directPrice("custom", "sample", "https://example.org", "2026-11-13", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(row["reasoning_efforts"].(json.RawMessage)) != `["low","high"]` {
+		t.Fatalf("efforts: %v", row)
+	}
+}
+
+func TestBundledFeedsCoverConfiguredSources(t *testing.T) {
+	prices, err := ratings.ReadPrices("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	priced := make(map[string]bool)
+	for _, row := range prices {
+		if !row.Archived && row.Input != nil && row.Output != nil {
+			switch row.Source {
+			case modelsPriceURL:
+				priced[row.Provider] = true
+			case routerPriceURL:
+				priced[routerPriceURL] = true
+			}
+		}
+	}
+	for _, source := range provider.All() {
+		if source.ModelsDev != "" && !priced[source.ID] {
+			t.Errorf("no current base rates for %s", source.ID)
+		}
+	}
+	if !priced[routerPriceURL] {
+		t.Error("no current router rates")
+	}
+	rows, err := ratings.Read("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics := make(map[string]bool)
+	for _, row := range rows {
+		if row.Source == epochSource {
+			metrics[row.Metric] = true
+		}
+	}
+	benchmarks, err := epochBenchmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, benchmark := range benchmarks {
+		if !metrics["Epoch "+benchmark.Metric] {
+			t.Errorf("missing observations for %s", benchmark.Metric)
+		}
+	}
+}
+
+func TestSupplementsCannotMaskAMissingFeed(t *testing.T) {
+	noPrice := json.RawMessage(`{"name":"Example","modalities":{"output":["text"]}}`)
+	incomplete := priceModelsFixture(t, map[string]map[string]json.RawMessage{"anthropic": {"text": noPrice}})
+	variable := strings.Replace(priceRouterFixture, `"completion":"0"`, `"completion":"-1"`, 1)
+	for _, tc := range []struct {
+		models []byte
+		router string
+		source string
+	}{
+		{incomplete, priceRouterFixture, "anthropic"},
+		{priceModelsFixture(t, nil), variable, "OpenRouter"},
+	} {
+		_, err := collectPrices(tc.models, []byte(tc.router), supplementDate)
+		if err == nil || !strings.Contains(err.Error(), "no usable upstream rates for "+tc.source) {
+			t.Errorf("missing %s rates: %v", tc.source, err)
 		}
 	}
 }

@@ -94,7 +94,6 @@ func sampleOverview() activity.Overview {
 			{ID: "r1", Task: "fix the build", Host: "claude", State: activity.RunInterrupted, Updated: now.Add(-time.Hour), Steps: activity.Steps{Total: 4, Done: 1}, Next: "ax resume r1"},
 			{ID: "r2", Task: "write docs", Host: "codex", State: activity.RunStopped, Updated: now.Add(-2 * time.Hour), Steps: activity.Steps{Total: 2, Failed: 1}, Next: "ax resume r2"},
 		},
-		Briefs: []activity.Brief{{Project: "/work/alpha", ID: "b1", Question: "how do caches bill?"}},
 	}
 }
 

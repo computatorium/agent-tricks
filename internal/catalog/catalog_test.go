@@ -7,16 +7,19 @@ import (
 )
 
 func TestRegistryDrivesDefaultPlansAndMatrix(t *testing.T) {
-	for _, p := range providers {
-		for i, role := range roles {
-			s, err := Resolve(role, Options{Provider: p.id, Preview: true})
+	if err := catalogData().err; err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range catalogData().Providers {
+		for _, role := range roles {
+			s, err := Resolve(role, Options{Provider: p.ID, Preview: true})
 			if err != nil {
-				t.Fatalf("%s %s: %v", p.id, role, err)
+				t.Fatalf("%s %s: %v", p.ID, role, err)
 			}
-			if s.Requested != p.defaults[i]+"@latest" || s.Provider != p.id || s.Route != p.id || (s.NativeEffort == "") != (p.id == "cursor") {
-				t.Fatalf("%s %s: unexpected selection %+v", p.id, role, s)
+			if s.Requested != p.Defaults[role]+"@latest" || s.Provider != p.ID || s.Route != p.ID || (s.NativeEffort == "") != (p.ID == "cursor") {
+				t.Fatalf("%s %s: unexpected selection %+v", p.ID, role, s)
 			}
-			if !strings.Contains(Matrix(true, nil), s.ID) || !strings.Contains(MatrixMarkdown(true, nil), p.docs) {
+			if !strings.Contains(Matrix(true, nil), s.ID) || !strings.Contains(MatrixMarkdown(true, nil), p.Docs) {
 				t.Fatalf("matrix missing %s or its documentation link", s.ID)
 			}
 		}
@@ -122,7 +125,7 @@ func TestLatestIsIndependentOfInventoryOrder(t *testing.T) {
 }
 
 func TestFamilyRulesAgreeWithTheSeed(t *testing.T) {
-	for _, m := range seed {
+	for _, m := range catalogData().models {
 		if m.Family == "" || m.Provider == "cursor" || m.Provider == "openai" {
 			continue
 		}
@@ -197,4 +200,8 @@ func TestEffortEnumAndTieBreak(t *testing.T) {
 	if err := selectEffort(&s, m, "medium", ""); err != nil || s.Effort != "high" || s.NativeEffort != "h" {
 		t.Fatalf("tie resolved to %+v, %v", s, err)
 	}
+}
+
+func day(year int, month time.Month, day int) time.Time {
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }

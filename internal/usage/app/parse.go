@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage/logs"
-	"agenttricks/internal/usage/provider"
 )
 
 // isVariableName reports whether text is a valid environment variable name.

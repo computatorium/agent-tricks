@@ -71,7 +71,7 @@ func (m *model) applyDrill(d drill) bool {
 		return false
 	}
 	m.remember()
-	if err := m.filter.SetExact(string(d.dimension), d.value); err != nil {
+	if err := d.apply(&m.filter); err != nil {
 		m.status = err.Error()
 		return false
 	}
@@ -95,7 +95,7 @@ func (m *model) filterTarget(d drill) (drill, string) {
 		if !ok {
 			return d, "no usage is logged for this session yet; Esc goes back"
 		}
-		return drill{dimension: usage.DimSession, value: logged.ID}, ""
+		return drill{dimension: usage.DimSession, value: sessionValue(logged)}, ""
 	}
 	return d, ""
 }

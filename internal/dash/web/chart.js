@@ -204,11 +204,17 @@ export function chart(data, size, id, format) {
   plot.setAttribute("aria-valuemin", "1");
   plot.setAttribute("aria-valuemax", marks.length);
   const svg = svgNode("svg", {viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", "aria-hidden": "true"});
-  for (const y of [top, 49, baseline]) svg.append(svgNode("line", {x1: 0, x2: width, y1: y, y2: y, class: "chart-grid"}));
   drawSeries(svg, marks, bars);
   const cursor = svgNode("line", {y1: 4, y2: 92, class: "chart-cursor", visibility: "hidden"});
   svg.append(cursor);
   plot.append(svg);
+  if (!bars) {
+    const end = element("span", "chart-end");
+    const last = marks.at(-1);
+    end.style.setProperty("left", last.x * 100 / width + "%");
+    end.style.setProperty("top", last.y * 100 / height + "%");
+    plot.append(end);
+  }
   const axis = element("div", "chart-axis");
   axis.append(element("span", "", data.series_start || "Oldest"), element("span", "", data.series_end || "Latest"));
   figure.append(plot, axis, element("figcaption", "", label + " · 0 to " + readValue(peak)));

@@ -16,8 +16,7 @@ import (
 const invocationSource = "invocation"
 
 type Request struct {
-	ResearchID                            string
-	Research                              string
+	MaxDelegates                          int // optional lower cap for interactive previews
 	Prompts                               prompts.Set
 	CountMode                             string
 	Headcount                             *int
@@ -47,8 +46,6 @@ type Plan struct {
 	Workflow     string          `json:"workflow"`
 	Workflows    []string        `json:"workflows,omitempty"`
 	Task         string          `json:"task"`
-	Research     string          `json:"research,omitempty"`
-	ResearchID   string          `json:"research_id,omitempty"`
 	Language     string          `json:"language,omitempty"`
 	Mode         string          `json:"mode,omitempty"`
 	Profile      string          `json:"profile"`
@@ -112,7 +109,11 @@ func Build(req Request, cfg settings.Config) (Plan, error) {
 	if target == nil && (!shapeTypesCount(shape.Fields) || cfg.Sources["agents"] == invocationSource) {
 		target = cfg.Headcount
 	}
-	topology, workflows, err := assignRaising(shape, works, phases, cfg.Repairs, cfg.MaxParallel, mode, target)
+	options := teamOptions{phases: phases, repairs: cfg.Repairs, parallel: cfg.MaxParallel, mode: mode, target: target, limit: maxDelegatedSessions}
+	if req.MaxDelegates > 0 {
+		options.limit = min(options.limit, req.MaxDelegates)
+	}
+	topology, workflows, err := options.assignRaising(shape, works)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -136,7 +137,7 @@ func Build(req Request, cfg settings.Config) (Plan, error) {
 		topology.Nodes, topology.Waves = runnable, wave
 	}
 	p := Plan{CountMode: mode, Headcount: topology.Delegated, TargetAgents: target, Shape: shape.Raw, Fields: shape.Fields, Workflow: workflowSpec(works), Workflows: workflows, Task: req.Task, Language: req.Language,
-		Mode: req.Mode, Profile: cfg.Profile, Phases: phases, Checks: req.Checks, Research: req.Research, ResearchID: req.ResearchID, Nodes: make([]Assignment, 0, len(topology.Nodes)-1),
+		Mode: req.Mode, Profile: cfg.Profile, Phases: phases, Checks: req.Checks, Nodes: make([]Assignment, 0, len(topology.Nodes)-1),
 		Delegated: topology.Delegated, Conditional: topology.Conditional, Waves: topology.Waves, MaxParallel: cfg.MaxParallel}
 	models := make(map[string]catalog.Selection)
 	for _, n := range topology.Nodes {
@@ -285,11 +286,6 @@ func AssignmentPrompt(p Plan, a Assignment, owned []string) string {
 	}
 	for _, c := range p.Checks {
 		fmt.Fprintf(&b, "Acceptance check: %s\n", c)
-	}
-	if p.Research != "" {
-		b.WriteString("\nResearch evidence\n")
-		writeDirection(&b, p.direction("frame.research-evidence"))
-		b.WriteString(p.Research)
 	}
 	return b.String()
 }

@@ -104,7 +104,7 @@ func leadShape(shape Shape) Shape {
 // the shape's leads.
 func LeadCountError(shape string, leads, workflows int) error {
 	return failure.Newf(fmt.Sprintf("shape %s has %d leads", shape, leads), "%d workflows were named; name one workflow per lead, or one for all", workflows).Misuse().
-		WithHint("ax plan %s %s -- TASK", shape, strings.Join(exampleWorkflows(leads), ","))
+		WithHint("ax plan %s %s -- TASK", shape, strings.Join(exampleWorkflows(min(leads, 10)), ","))
 }
 
 type leadPart struct {
@@ -115,13 +115,16 @@ type leadPart struct {
 // assignLeads builds each lead's own topology and joins them under one root.
 // Leads that fit the parallel limit together share their waves; a lead that
 // follows another, or that does not fit, starts after it.
-func assignLeads(shape Shape, works []LeadWork, phases []string, repairs, parallel int) (Topology, []string, error) {
+func (o teamOptions) assignLeads(shape Shape, works []LeadWork) (Topology, []string, error) {
 	var parts []leadPart
+	partShape := leadShape(shape)
+	budget := o
 	for _, work := range works {
-		sub, err := assign(leadShape(shape), work.Workflow, phases, repairs, parallel, string(CountEach), nil)
+		sub, err := budget.assign(partShape, work.Workflow)
 		if err != nil {
 			return Topology{}, nil, fmt.Errorf("lead %d (%s): %w", len(parts)+1, work.Workflow, err)
 		}
+		budget.limit -= len(sub.Nodes) - 1
 		parts = append(parts, leadPart{work, sub})
 	}
 	merged := Topology{Nodes: []Node{parts[0].topology.Nodes[0]}}
@@ -130,7 +133,7 @@ func assignLeads(shape Shape, works []LeadWork, phases []string, repairs, parall
 	names := make([]string, 0, len(parts))
 	for i, part := range parts {
 		peak := leadPeak(part.topology)
-		if i == 0 || part.work.After || 1+concurrent+peak > parallel {
+		if i == 0 || part.work.After || 1+concurrent+peak > o.parallel {
 			offset, concurrent = groupEnd, 0
 		}
 		concurrent += peak
@@ -141,6 +144,7 @@ func assignLeads(shape Shape, works []LeadWork, phases []string, repairs, parall
 			rename[n.ID] = id
 			n.ID, n.Owner, n.Wave = id, rename[n.Owner], n.Wave+offset
 			if n.After != "" {
+				n.Condition = rename[n.After] + strings.TrimPrefix(n.Condition, n.After)
 				n.After = rename[n.After]
 			}
 			n.Lead, n.Workflow = i+1, part.work.Workflow
@@ -178,16 +182,16 @@ func leadPeak(t Topology) int {
 
 // assignWork is assign for one workflow applied to every lead, or assignLeads
 // for several. workflows is nil in the single case.
-func assignWork(shape Shape, works []LeadWork, phases []string, repairs, parallel int, mode string, target *int) (Topology, []string, error) {
+func (o teamOptions) assignWork(shape Shape, works []LeadWork) (Topology, []string, error) {
 	if len(works) == 1 {
-		topology, err := assign(shape, works[0].Workflow, phases, repairs, parallel, mode, target)
+		topology, err := o.assign(shape, works[0].Workflow)
 		return topology, nil, err
 	}
-	if CountMode(mode) != CountEach || target != nil {
+	if CountMode(o.mode) != CountEach || o.target != nil {
 		return Topology{}, nil, failure.New("cannot plan leads with different work", "counts must apply to each lead, not in total or as a headcount").Misuse().
 			WithHint("remove --agents and --counts total, or name one workflow")
 	}
-	return assignLeads(shape, works, phases, repairs, parallel)
+	return o.assignLeads(shape, works)
 }
 
 // workflowSpec writes the workflows back as typed, with the separators.
@@ -233,11 +237,12 @@ func exampleWorkflows(n int) []string {
 // does not stop planning: the topology is built with the limit it needs, and
 // Preflight warns with the --max-parallel that works. Expand and run stop in
 // ValidateExport.
-func assignRaising(shape Shape, works []LeadWork, phases []string, repairs, parallel int, mode string, target *int) (Topology, []string, error) {
-	topology, workflows, err := assignWork(shape, works, phases, repairs, parallel, mode, target)
+func (o teamOptions) assignRaising(shape Shape, works []LeadWork) (Topology, []string, error) {
+	topology, workflows, err := o.assignWork(shape, works)
 	var low parallelTooLow
 	if errors.As(err, &low) {
-		return assignWork(shape, works, phases, repairs, low.need, mode, target)
+		o.parallel = low.need
+		return o.assignWork(shape, works)
 	}
 	return topology, workflows, err
 }

@@ -35,7 +35,6 @@ const AccountsFile = "accounts.json"
 
 // Cache areas: directories under the cache root.
 const (
-	Research = "research" // public search and page cache, pacing locks
 	Evidence = "evidence" // refreshed model prices and scores
 	Usage    = "usage"    // parsed usage logs, limit samples, alerts sent
 )

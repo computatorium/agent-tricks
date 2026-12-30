@@ -81,6 +81,9 @@ func (s Set) loadLayer(project, host string, user bool) error {
 	}
 	for _, item := range entries {
 		key, ok := strings.CutSuffix(item.Name(), ".md")
+		if key == "role.researcher" || key == "frame.research-evidence" || key == "workflow.research" {
+			continue // older installations may still have overrides for retired prompts
+		}
 		if !ok || !promptShaped(key) {
 			continue // notes such as README.md live beside prompts without breaking every plan
 		}

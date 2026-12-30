@@ -7,8 +7,8 @@ import (
 
 	"agenttricks/internal/activity"
 	"agenttricks/internal/dash/view"
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 	"agenttricks/internal/usage/report"
 )
 
@@ -40,7 +40,10 @@ func webUsage(now time.Time, row usage.Row) webGroup {
 	g := webGroup{Title: "Usage"}
 	g.metric("Tokens", report.Tokens(row.Tokens()), "")
 	g.metric("Requests", report.Count(row.Requests), "")
-	g.metric("Cost", report.CostCell(row.Priced, row.Cost, true), "")
+	g.metric("API value", report.RowCost(row, true), "")
+	if row.UnpricedRequests > 0 {
+		g.fact("Unpriced requests", report.Count(row.UnpricedRequests))
+	}
 	if row.Metered > 0 || row.Subscription > 0 {
 		g.fact("Metered cost", report.Money(row.Metered))
 		g.fact("Subscription API value", report.Money(row.Subscription))
@@ -101,14 +104,13 @@ func webProviderDetail(s usage.Snapshot, id string) []webGroup {
 
 func webProviderModels(s usage.Snapshot, id string) webGroup {
 	g := webGroup{Title: "Models", Table: webDataTable(webColumn{Title: "Model"},
-		webColumn{Title: "Tokens", Right: true}, webColumn{Title: "Cost", Right: true})}
-	for _, name := range report.SortedModels(s.Stats) {
-		row := s.Stats.Models[name]
-		if row.Provider == id {
-			entry := g.Table.addRow(drill{usage.DimModel, name}, name, report.Tokens(row.Tokens()), report.CostCell(row.Priced, row.Cost, true))
-			entry.number(1, float64(row.Tokens()))
-			entry.number(2, row.Cost)
-		}
+		webColumn{Title: "Tokens", Right: true}, webColumn{Title: "API value", Right: true})}
+	models := s.Stats.ModelsFor(id)
+	for _, name := range report.SortedModels(usage.Stats{Models: models}) {
+		row := models[name]
+		entry := g.Table.addRow(drill{usage.DimModel, name}, name, report.Tokens(row.Tokens()), report.RowCost(row, true))
+		entry.number(1, float64(row.Tokens()))
+		entry.number(2, row.Cost)
 	}
 	return g
 }
@@ -126,18 +128,31 @@ func webAccountDetail(s usage.Snapshot, logins loginView, key string) []webGroup
 	if !ok {
 		return nil
 	}
-	g := webGroup{Title: "Account"}
-	if a.Provider != "" {
-		g.fact("Provider", report.ProviderName(a.Provider))
+	var identity []string
+	for _, label := range []string{report.ProviderName(a.Provider), cmp.Or(a.Status.DisplayName, report.HarnessName(s, a.Harness)), cmp.Or(a.Plan, string(a.Kind))} {
+		if label != "" {
+			identity = append(identity, report.Clean(label))
+		}
 	}
-	g.fact("Kind", string(a.Kind))
-	g.fact("Plan", a.Plan)
-	g.fact("Harness", cmp.Or(a.Status.DisplayName, report.HarnessName(s, a.Harness)))
-	g.fact("Reading", string(a.Reading.State))
-	g.fact("Read", webAge(s.Now, a.Reading.Seen))
-	out := []webGroup{g}
+	var out []webGroup
+	if len(identity) > 0 {
+		out = append(out, webGroup{Description: strings.Join(identity, " · ")})
+	}
+	if !a.RegistryOnly {
+		reading := webReading(s.Now, a.Reading)
+		if len(reading.Windows)+len(reading.Credits) > 0 {
+			reading.Title = "Limits and credits"
+		}
+		if len(reading.Facts)+len(reading.Notes)+len(reading.Windows)+len(reading.Credits) > 0 {
+			out = append(out, reading)
+		}
+	}
 	if row, observed := s.Stats.Accounts[key]; observed {
-		out = append(out, webUsage(s.Now, row))
+		summary := webUsage(s.Now, row)
+		details := webGroup{Title: "Usage details", Facts: summary.Facts, Collapsed: true}
+		summary.Facts = nil
+		summary.Groups = []webGroup{details}
+		out = append(out, summary)
 	} else {
 		out = append(out, webGroup{Title: "Usage", Empty: "No attributed usage in this period."})
 	}
@@ -147,10 +162,10 @@ func webAccountDetail(s usage.Snapshot, logins loginView, key string) []webGroup
 	if a.RegistryOnly {
 		return out
 	}
-	if reading := webReading(s.Now, a.Reading); len(reading.Facts)+len(reading.Notes)+len(reading.Windows)+len(reading.Credits) > 0 {
-		out = append(out, reading)
-	}
-	source := webGroup{Title: "Sources"}
+	source := webGroup{Title: "Sources", Collapsed: true}
+	source.fact("Kind", string(a.Kind))
+	source.fact("Reading", string(a.Reading.State))
+	source.fact("Last read", webAge(s.Now, a.Reading.Seen))
 	source.fact("Credential location", a.Source)
 	for _, note := range a.Reading.Notes {
 		source.note(note, "")
@@ -162,7 +177,7 @@ func webAccountDetail(s usage.Snapshot, logins loginView, key string) []webGroup
 }
 
 func webManagedAccount(a view.Account) webGroup {
-	g := webGroup{Title: "ax account"}
+	g := webGroup{Title: "Login details", Collapsed: true}
 	g.fact("Nickname", a.Listed.Nickname)
 	g.fact("Directory", directoryOf(a.Listed))
 	g.fact("Login", string(a.Listed.Login))
@@ -186,7 +201,7 @@ func webModelDetail(s usage.Snapshot, name string) []webGroup {
 		return nil
 	}
 	g := webGroup{Title: "Model"}
-	g.fact("Provider", report.ProviderName(row.Provider))
+	g.fact("Provider", modelProviders(s.Stats, name))
 	if s.Prices.Stale {
 		g.note("The price table is out of date. See models.stale_after.", "warn")
 	}
@@ -201,7 +216,7 @@ func webModelDetail(s usage.Snapshot, name string) []webGroup {
 
 func webSessionDetail(s usage.Snapshot, id string) []webGroup {
 	for _, session := range s.Stats.Sessions {
-		if session.ID != id {
+		if sessionValue(session) != id {
 			continue
 		}
 		g := webGroup{Title: "Session"}
@@ -229,11 +244,11 @@ func webProjectDetail(s usage.Snapshot, path string) []webGroup {
 	g.fact("Path", path)
 	out := []webGroup{g, webUsage(s.Now, row)}
 	sessions := webGroup{Title: "Sessions", Table: webDataTable(webColumn{Title: "Session"},
-		webColumn{Title: "Model"}, webColumn{Title: "Cost", Right: true})}
+		webColumn{Title: "Model"}, webColumn{Title: "API value", Right: true})}
 	for _, session := range s.Stats.Sessions {
 		if session.Project == path {
-			entry := sessions.Table.addRow(drill{usage.DimSession, session.ID}, report.ShortID(report.SessionID(session.ID)),
-				session.Model, report.CostCell(session.Priced, session.Cost, true))
+			entry := sessions.Table.addRow(drill{usage.DimSession, sessionValue(session)}, report.ShortID(report.SessionID(session.ID)),
+				session.Model, report.RowCost(session.Row, true))
 			entry.number(2, session.Cost)
 		}
 	}

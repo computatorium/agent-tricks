@@ -73,6 +73,8 @@ func previousSpan(f Filter, start, end time.Time) (lo, hi time.Time, ok bool) {
 	return start.Add(-span), end.Add(-span), true
 }
 
+type sessionKey struct{ harness, id string }
+
 type sessionAccumulator struct {
 	row    SessionRow
 	models map[string]float64
@@ -88,8 +90,8 @@ type aggregator struct {
 	prevLo   time.Time
 	prevHi   time.Time
 	hasPrev  bool
-	sessions map[string]*sessionAccumulator
-	live     map[string]bool
+	sessions map[sessionKey]*sessionAccumulator
+	live     map[sessionKey]bool
 	burn     float64
 	rate     float64
 	series   []float64
@@ -110,11 +112,11 @@ func Aggregate(events []Event, pricer Pricer, filter Filter, now time.Time) Stat
 func AggregateWith(events []Event, pricer Pricer, filter Filter, now time.Time, labelOf func(key string) string) Stats {
 	s := Stats{
 		Range: filter.EffectiveRange(), Now: now,
-		Models: map[string]Row{}, Providers: map[string]Row{}, Accounts: map[string]Row{},
+		Models: map[string]Row{}, Providers: map[string]Row{}, Accounts: map[string]Row{}, Unassigned: map[string]Row{},
 		Harnesses: map[HarnessKey]Row{}, Projects: map[string]Row{},
 	}
 	a := &aggregator{stats: &s, filter: filter, pricer: pricer, labelOf: labelOf, now: now,
-		sessions: map[string]*sessionAccumulator{}, live: map[string]bool{}}
+		sessions: map[sessionKey]*sessionAccumulator{}, live: map[sessionKey]bool{}}
 	var first time.Time
 	if filter.EffectiveRange() == RangeAll || !filter.Since.IsZero() || !filter.Until.IsZero() {
 		first = a.firstEvent(events)
@@ -167,6 +169,7 @@ func (a *aggregator) observe(e Event) {
 	}
 	if inPrevious {
 		s.Previous += cost
+		s.PreviousPartial = s.PreviousPartial || priced == PricedNone
 	}
 	if age >= 0 && age < recentWindow {
 		a.recent(e, cost, age)
@@ -183,33 +186,23 @@ func (a *aggregator) recent(e Event, cost float64, age time.Duration) {
 	}
 	if age < rateWindow {
 		a.rate += float64(e.Tokens())
-		a.live[e.Session] = true
+		a.live[sessionKey{e.Harness, e.Session}] = true
 	}
 }
 
 func (a *aggregator) accumulate(e Event, cost float64, priced Priced) {
 	s := a.stats
-	key := e.Model
-	model, found := s.Models[key]
-	if !found {
-		model = Row{Provider: e.Provider, Priced: priced}
-	} else if priced != model.Priced && priced != PricedNone {
-		model.Priced = priced // some of the model's requests have a cost: show it
+	s.addModel(e, cost, priced)
+	s.Providers[e.Provider] = s.Providers[e.Provider].add(e, cost, priced)
+	s.Accounts[e.Account] = s.Accounts[e.Account].addWithProvider(e, cost, priced)
+	if e.Account == "" {
+		s.Unassigned[e.Provider] = s.Unassigned[e.Provider].add(e, cost, priced)
 	}
-	if priced == PricedNone {
-		model.UnpricedRequests++
-		s.Total.UnpricedRequests++
-	}
-	s.Models[key] = model.add(e, cost)
-	s.Providers[e.Provider] = s.Providers[e.Provider].add(e, cost)
-	account := s.Accounts[e.Account]
-	account.Provider = e.Provider
-	s.Accounts[e.Account] = account.add(e, cost)
 	hk := HarnessKey{e.Harness, e.Surface}
-	s.Harnesses[hk] = s.Harnesses[hk].add(e, cost)
-	s.Projects[e.Project] = s.Projects[e.Project].add(e, cost)
-	s.Total = s.Total.add(e, cost)
-	a.session(e, cost)
+	s.Harnesses[hk] = s.Harnesses[hk].add(e, cost, priced)
+	s.Projects[e.Project] = s.Projects[e.Project].add(e, cost, priced)
+	s.Total = s.Total.add(e, cost, priced)
+	a.session(e, cost, priced)
 	if priced == PricedNone {
 		s.UnpricedTokens += e.Tokens()
 		return
@@ -223,24 +216,42 @@ func (a *aggregator) accumulate(e Event, cost float64, priced Priced) {
 	}
 }
 
-func (a *aggregator) session(e Event, cost float64) {
-	acc := a.sessions[e.Session]
+func (a *aggregator) session(e Event, cost float64, priced Priced) {
+	key := sessionKey{e.Harness, e.Session}
+	acc := a.sessions[key]
 	if acc == nil {
 		acc = &sessionAccumulator{models: map[string]float64{}, row: SessionRow{
 			ID: e.Session, Harness: e.Harness, Surface: e.Surface, Account: e.Account, Project: e.Project, First: e.Time,
 		}}
-		acc.row.Provider = e.Provider
-		a.sessions[e.Session] = acc
+		a.sessions[key] = acc
+	} else if acc.row.Account != e.Account {
+		acc.row.Account = ""
 	}
 	if e.Time.Before(acc.row.First) {
 		acc.row.First = e.Time
 	}
-	acc.row.Row = acc.row.Row.add(e, cost)
+	acc.row.Row = acc.row.Row.addWithProvider(e, cost, priced)
 	acc.models[e.Model] += cost
 }
 
+func (r Row) addWithProvider(e Event, cost float64, priced Priced) Row {
+	if r.Requests == 0 {
+		r.Provider = e.Provider
+	} else if r.Provider != e.Provider {
+		r.Provider = ""
+	}
+	return r.add(e, cost, priced)
+}
+
 // add returns the row with one event added; cost is 0 for an unpriced one.
-func (r Row) add(e Event, cost float64) Row {
+func (r Row) add(e Event, cost float64, priced Priced) Row {
+	// A mixed row retains the least precise price basis, in any event order.
+	if r.Requests == 0 || r.Priced == PricedNone || priced == PricedApprox || (priced == PricedRecorded && r.Priced != PricedApprox) {
+		r.Priced = priced
+	}
+	if priced == PricedNone {
+		r.UnpricedRequests++
+	}
 	r.Input += e.Input
 	r.Output += e.Output
 	r.CacheRead += e.CacheRead
@@ -270,6 +281,7 @@ func (r Row) add(e Event, cost float64) Row {
 // finish orders sessions and applies the filter's row thresholds.
 func (a *aggregator) finish() {
 	s, f := a.stats, a.filter
+	seen := make(map[string]int, len(a.sessions))
 	for _, acc := range a.sessions {
 		best, bestCost := "", -1.0
 		for model, cost := range acc.models {
@@ -279,6 +291,11 @@ func (a *aggregator) finish() {
 		}
 		acc.row.Model = best
 		if f.KeepRow(acc.row.Row) {
+			if i, found := seen[acc.row.ID]; found {
+				s.Sessions[i].SharedID, acc.row.SharedID = true, true
+			} else {
+				seen[acc.row.ID] = len(s.Sessions)
+			}
 			s.Sessions = append(s.Sessions, acc.row)
 		}
 	}
@@ -290,11 +307,18 @@ func (a *aggregator) finish() {
 		if !x.Last.Equal(y.Last) {
 			return x.Last.After(y.Last)
 		}
-		return x.ID < y.ID
+		if x.ID != y.ID {
+			return x.ID < y.ID
+		}
+		return x.Harness < y.Harness
 	})
 	keepRows(s.Models, f)
+	for _, rows := range s.modelSplits {
+		keepRows(rows, f)
+	}
 	keepRows(s.Providers, f)
 	keepRows(s.Accounts, f)
+	keepRows(s.Unassigned, f)
 	keepRows(s.Harnesses, f)
 	keepRows(s.Projects, f)
 }

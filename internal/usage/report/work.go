@@ -21,19 +21,26 @@ const recentSession = time.Hour
 // WorkRow is one harness session in the work views: what its hooks last
 // reported, merged with what its logs show.
 type WorkRow struct {
-	Harness string             `json:"harness"`
-	Session string             `json:"session"`
-	Project string             `json:"project,omitempty"`
-	Model   string             `json:"model,omitempty"`
-	State   activity.LiveState `json:"state,omitempty"` // empty when no hook has reported this session
-	Since   time.Time          `json:"since,omitzero"`  // when it entered State
-	Seen    time.Time          `json:"seen,omitzero"`   // the newest hook report
+	Harness  string             `json:"harness"`
+	Session  string             `json:"session"`
+	Provider string             `json:"provider,omitempty"`
+	Account  string             `json:"account,omitempty"`
+	Project  string             `json:"project,omitempty"`
+	Model    string             `json:"model,omitempty"`
+	State    activity.LiveState `json:"state,omitempty"` // empty when no hook has reported this session
+	Since    time.Time          `json:"since,omitzero"`  // when it entered State
+	Seen     time.Time          `json:"seen,omitzero"`   // the newest hook report
 	// Subagents is how many delegated agents finished since the last prompt, by the hooks.
-	Subagents int          `json:"subagents,omitempty"`
-	Cost      float64      `json:"cost"`
-	Priced    usage.Priced `json:"priced,omitempty"`
-	Requests  int          `json:"requests"`
-	Last      time.Time    `json:"last,omitzero"` // the newest request
+	Subagents        int          `json:"subagents,omitempty"`
+	Cost             float64      `json:"cost"`
+	Priced           usage.Priced `json:"priced,omitempty"`
+	UnpricedRequests int          `json:"unpriced_requests,omitempty"`
+	Requests         int          `json:"requests"`
+	Last             time.Time    `json:"last,omitzero"` // the newest request
+}
+
+func (r WorkRow) CostText(unicode bool) string {
+	return costText(r.Priced, r.Cost, r.UnpricedRequests, unicode)
 }
 
 // SessionID is the session ID without the directory and extension of the log
@@ -65,7 +72,7 @@ func WorkRows(s usage.Snapshot, w activity.Overview, now time.Time) []WorkRow {
 		id := SessionID(session.ID)
 		index[session.Harness+"\x00"+id] = len(rows)
 		rows = append(rows, WorkRow{Harness: session.Harness, Session: id, Project: session.Project, Model: session.Model,
-			Cost: session.Cost, Priced: session.Priced, Requests: session.Requests, Last: session.Last})
+			Provider: session.Provider, Account: session.Account, Cost: session.Cost, Priced: session.Priced, UnpricedRequests: session.UnpricedRequests, Requests: session.Requests, Last: session.Last})
 	}
 	for _, live := range w.Live {
 		harness, id := logs.HarnessOf(live.Harness), SessionID(live.Session)
@@ -151,7 +158,7 @@ func SessionTable(rows []WorkRow, now time.Time, unicode bool) Table {
 	for _, r := range rows {
 		cost, since := P(ToneFaint, Dash(unicode)), P(ToneFaint, Dash(unicode))
 		if r.Requests > 0 {
-			cost = P(ToneStrong, CostCell(r.Priced, r.Cost, unicode))
+			cost = P(ToneStrong, r.CostText(unicode))
 		}
 		if !r.Since.IsZero() {
 			since = P(ToneDim, Span(now.Sub(r.Since)))

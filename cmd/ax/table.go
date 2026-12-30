@@ -56,7 +56,6 @@ var planFlags = flags([]flagSpec{
 	{"input-tokens", "N", "Input tokens per session, for a cost estimate"},
 	{"output-tokens", "N", "Output tokens per session, for a cost estimate"},
 	{"max-cost", "USD", "Refuse a plan projected to cost more"},
-	{"research", "ID", "Attach a research brief; latest picks the newest"},
 }, inventoryFlags, jsonFlag)
 
 func legacy(handler func(ctx context.Context, a app) error) func(context.Context, *env, options) error {
@@ -70,9 +69,10 @@ func legacy(handler func(ctx context.Context, a app) error) func(context.Context
 }
 
 var planCommand = command{
-	hasJob: true,
-	name:   "plan", category: categoryWork, gate: gateName,
-	summary: "Plan a team and print it.",
+	primary: true,
+	hasJob:  true,
+	name:    "plan", category: categoryWork, gate: gateName,
+	summary: "Preview assignments, models, checks and cost.",
 	usage:   "[SHAPE] [WORKFLOW] [--agents N | --counts each|total] [--model [ROLE=]ID] [--effort [ROLE=]LEVEL] [--format FORMAT] -- TASK",
 	flags: flags(planFlags, dryRunFlag, []flagSpec{
 		{"existing-session", "", "Plan for the current thread"},
@@ -83,9 +83,10 @@ var planCommand = command{
 }
 
 var expandRow = command{
-	hasJob: true,
-	name:   "expand", category: categoryWork, gate: gateName,
-	summary: "Export a host-ready prompt for a team.",
+	primary: true,
+	hasJob:  true,
+	name:    "expand", category: categoryWork, gate: gateName,
+	summary: "Export a team prompt for your current harness.",
 	usage:   "[SHAPE] [WORKFLOW] [--existing-session] [--session-model ID] -- TASK",
 	flags: flags(planFlags, []flagSpec{
 		{"existing-session", "", "Plan for the current thread"},
@@ -96,14 +97,15 @@ var expandRow = command{
 }
 
 var runCommand = command{
-	hasJob: true,
-	name:   "run", category: categoryWork, gate: gateName,
+	primary: true,
+	hasJob:  true,
+	name:    "run", category: categoryWork, gate: gateName,
 	summary: "Run a team and save a candidate patch.",
 	usage:   "[SHAPE] [WORKFLOW] [--dry-run] [--read-only] [--accept-findings] [--timeout 10m] -- TASK",
 	flags: flags(planFlags, dryRunFlag, []flagSpec{
 		{"timeout", "DURATION", "Stop the run after this long (default 30m)"},
 		{"read-only", "", "Do not let any session write"},
-		{"accept-findings", "", "Accept review findings without a repair round"},
+		{"accept-findings", "", "Allow fixes for review findings"},
 	}),
 	run: legacy(func(ctx context.Context, a app) error { return a.plan(ctx, "run") }),
 }
@@ -169,23 +171,6 @@ var benchCommand = command{
 	run: func(ctx context.Context, e *env, o options) error { return e.bench(ctx, o) },
 }
 
-var researchCommand = command{
-	name: "research", category: categoryResearch, defaultWord: "search", leadingDefault: true,
-	subs:    []string{"search", "follow", "find", "read", "note", "show", "list", "sources"},
-	summary: "Search Wikipedia, papers and public sources into a brief.",
-	usage:   "[search] [--source NAME|GROUP|general|all] [--limit N] [--agents N] [--format markdown|latex|json] -- QUESTION\n  ax research follow ID | find ID -- TERMS | read ID N [--match PHRASE] | note ID -- TEXT | show ID | list | sources",
-	flags: []flagSpec{
-		{"extract", "", "Save a passage from the top result"}, {"query", "TERMS", "Public search terms, apart from the question"},
-		{"source", "NAME", "Source name, group (reference, papers, code, packages, standards, docs, web, news, discussion, government, data), general or all"}, {"since", "YYYY-MM-DD", "Earliest date"},
-		{"until", "YYYY-MM-DD", "Latest date"}, {"limit", "N", "Results to keep"}, {"format", "FORMAT", "markdown, latex or json"},
-		{"cite", "N|URL", "Source to cite in a note; repeat"}, {"kind", "KIND", "Note kind: context, finding, decision, next, gap"},
-		{"match", "PHRASE", "Show the part of a source around this phrase"}, {"agents", "N", "Run a team of N researchers"},
-		{"model", "[ROLE=]ID", "Model for the research team"}, {"effort", "[ROLE=]LEVEL", "Effort for the research team"},
-		{"max-parallel", "N", "Researchers at once"}, {"json", "", "Write JSON"},
-	},
-	run: legacy(func(ctx context.Context, a app) error { return a.research(ctx) }),
-}
-
 var modelsCommand = command{
 	name: "models", category: categoryModels, defaultWord: "matrix",
 	subs:    []string{"alias", "cost", "ladder", "list", "matrix", "prices", "recommend", "refresh", "scores", "suggest"},
@@ -203,6 +188,7 @@ var modelsCommand = command{
 }
 
 var configCommand = command{
+	primary: true,
 	gateExempt: func(words []string) bool {
 		return len(words) > 0 && slices.Contains([]string{"path", "set", "unset"}, words[0])
 	},
@@ -320,24 +306,27 @@ var skillCommand = command{
 }
 
 var installCommand = command{
-	noTask: true,
-	name:   "install", category: categoryHarness, gate: gateNone,
-	summary: "Install ax commands into detected harnesses.", usage: "[auto|all|HOST ...]",
+	primary: true,
+	noTask:  true,
+	name:    "install", category: categoryHarness, gate: gateNone,
+	summary: "Install integrations for detected harnesses.", usage: "[auto|all|HOST ...]",
 	flags: dryRunFlag,
 	run:   legacy(func(ctx context.Context, a app) error { return a.integration(ctx, "install") }),
 }
 
 var uninstallCommand = command{
+	primary:    true,
 	noTask:     true,
 	gateExempt: func([]string) bool { return true },
 	name:       "uninstall", category: categoryHarness, gate: gateNone,
-	summary: "Remove integrations; with no harness named, all of ax's files.", usage: "[all|HOST ...] [--keep-config] [--delete-backups] [--delete-accounts]",
+	summary: "Remove integrations or uninstall ax and its local state.", usage: "[all|HOST ...] [--keep-config] [--delete-backups] [--delete-accounts]",
 	flags: flags(dryRunFlag, uninstallFlags),
 	run:   legacy(func(ctx context.Context, a app) error { return a.integration(ctx, "uninstall") }),
 }
 
 var doctorCommand = command{
-	name: "doctor", category: categoryHarness, gate: gateName,
-	summary: "Check which harnesses are present and integrated.", usage: "[HOST ...] [--json]", flags: jsonFlag,
+	primary: true,
+	name:    "doctor", category: categoryHarness, gate: gateName,
+	summary: "Check harnesses and installed integrations.", usage: "[HOST ...] [--json]", flags: jsonFlag,
 	run: legacy(func(ctx context.Context, a app) error { return a.integration(ctx, "doctor") }),
 }

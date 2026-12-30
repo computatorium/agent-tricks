@@ -38,21 +38,24 @@ func MatrixMarkdown(ids bool, discovered []Model) string {
 }
 
 func matrixRows(ids, docs, markPreview bool, discovered []Model) [][]string {
-	header := []string{"Provider", "Orchestrator", "Coordinator", "Builder", "Reviewer", "Fixer", "Integrator", "Researcher"}
+	header := []string{"Provider"}
+	for _, role := range roles {
+		header = append(header, strings.ToUpper(role[:1])+role[1:])
+	}
 	if docs {
 		header = append(header, "Model catalog")
 	}
 	rows := [][]string{header}
 	models := inventoryModels(discovered)
-	for _, p := range providers {
-		row := []string{p.name}
+	for _, p := range catalogData().Providers {
+		row := []string{p.Name}
 		for _, role := range roles {
-			family := CuratedFamily(p.id, role)
-			if d, ok := DefaultFor(p.id, role); ok {
+			family := CuratedFamily(p.ID, role)
+			if d, ok := DefaultFor(p.ID, role); ok {
 				family = d.Family
 			}
 			candidates, _, _ := nameCandidates(family+"@latest", Options{Preview: true}, models)
-			candidates = onRoute(candidates, p.id)
+			candidates = onRoute(candidates, p.ID)
 			if len(candidates) == 0 {
 				row = append(row, "")
 				continue
@@ -68,7 +71,7 @@ func matrixRows(ids, docs, markPreview bool, discovered []Model) [][]string {
 			row = append(row, value)
 		}
 		if docs {
-			row = append(row, "[Provider docs]("+p.docs+")")
+			row = append(row, "[Provider docs]("+p.Docs+")")
 		}
 		rows = append(rows, row)
 	}

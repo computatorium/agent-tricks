@@ -18,7 +18,6 @@ import (
 	"agenttricks/internal/filelock"
 	"agenttricks/internal/host"
 	"agenttricks/internal/record"
-	"agenttricks/internal/research"
 )
 
 type Options struct {
@@ -26,7 +25,6 @@ type Options struct {
 	ReadOnly, AcceptFindings bool
 	Out, Log                 io.Writer
 	RoleEnabled              func(string) bool
-	ResearchBroker           *research.Broker
 }
 type invoke func(context.Context, host.Request, io.Writer, io.Writer) error
 
@@ -59,14 +57,13 @@ func lockRun(ctx context.Context, store record.Store, id string) (*os.File, erro
 	return lock, err
 }
 
-func writable(role string) bool { return role == "builder" || role == "fixer" || role == "integrator" }
-
 type modelRoute struct{ route, model string }
 
 type execution struct {
 	plan             core.Plan
 	opts             Options
 	run              *record.Run
+	store            record.Store
 	call             invoke
 	cp               checkpoint
 	pins             map[modelRoute]string
@@ -74,8 +71,6 @@ type execution struct {
 	repairs          map[string]bool
 	work, path       string
 	privateState     string
-	researchRefs     []int
-	group            *groupResearch
 	writes, canWrite bool
 	findings         []string
 	priorFindings    int // unresolved findings that predate the latest candidate patch
@@ -110,7 +105,7 @@ func execute(ctx context.Context, p core.Plan, store record.Store, r *record.Run
 		return err
 	}
 
-	x := execution{plan: p, opts: o, run: r, call: call, path: path, work: o.Dir, privateState: privateState, canWrite: info.WorkspaceWrite,
+	x := execution{plan: p, opts: o, run: r, store: store, call: call, path: path, work: o.Dir, privateState: privateState, canWrite: info.WorkspaceWrite,
 		pins: make(map[modelRoute]string), cp: checkpoint{ReadOnly: o.ReadOnly}}
 	file := filepath.Join(path, "checkpoint.json")
 	if err := x.restoreCheckpoint(file); err != nil {
@@ -128,23 +123,15 @@ func execute(ctx context.Context, p core.Plan, store record.Store, r *record.Run
 	if err := x.loadSessions(); err != nil {
 		return err
 	}
-	workers, err := x.prepareResearch(store, file)
-	if err != nil {
-		return err
-	}
-	x.writes = !x.opts.ReadOnly && slices.ContainsFunc(nodes, func(a core.Assignment) bool { return writable(a.Role) })
+	x.writes = !x.opts.ReadOnly && slices.ContainsFunc(nodes, core.Assignment.MayWrite)
 	defer x.removeCandidate()
 	if err := x.prepareWorkspace(ctx, file); err != nil {
 		return err
 	}
-	if len(workers) > 0 {
-		if err := x.researchGroup(ctx, store, workers, file); err != nil {
-			return err
-		}
-	} else if err := x.runWaves(ctx, nodes, file); err != nil {
+	if err := x.runWaves(ctx, nodes, file); err != nil {
 		return err
 	}
-	return x.conclude(ctx, store, nodes)
+	return x.conclude(ctx)
 }
 
 func availableHost(name string) (host.Status, error) {
@@ -203,7 +190,7 @@ func (x *execution) settle(ctx context.Context, store record.Store, file string,
 	r.Duration += time.Since(start)
 	r.Findings = slices.Clone(x.findings)
 	artifacts := x.receipts(nodes, result == nil)
-	r.Progress = x.progress(nodes, time.Now())
+	r.Progress = x.progress(time.Now())
 	if result == nil {
 		r.Status = "completed"
 		if result = store.Finish(ctx, *r, artifacts); result == nil {
@@ -282,9 +269,8 @@ func (x *execution) runWaves(ctx context.Context, nodes []core.Assignment, file 
 	return nil
 }
 
-// conclude runs the acceptance checks, reports findings and research notes,
-// and writes the patch.
-func (x *execution) conclude(ctx context.Context, store record.Store, nodes []core.Assignment) error {
+// conclude runs the acceptance checks, reports findings and writes the patch.
+func (x *execution) conclude(ctx context.Context) error {
 	o, r := x.opts, x.run
 	if len(x.plan.Checks) > 0 {
 		check := x.verify(ctx)
@@ -303,15 +289,6 @@ func (x *execution) conclude(ctx context.Context, store record.Store, nodes []co
 		fmt.Fprintln(o.Out, "Review findings")
 		fmt.Fprintln(o.Out, printable(strings.Join(x.findings, "\n")))
 	}
-	if x.plan.ResearchID != "" && isResearchWorkflow(x.plan.Workflow) {
-		brief, err := x.saveResearch(ctx, store, nodes)
-		if err != nil {
-			return err
-		}
-		if x.group != nil {
-			x.printResearchNotes(brief)
-		}
-	}
 	if !x.writes {
 		return nil
 	}
@@ -325,24 +302,6 @@ func (x *execution) conclude(ctx context.Context, store record.Store, nodes []co
 	}
 	fmt.Fprintln(o.Out, "Patch", r.Patch)
 	return nil
-}
-
-func (x *execution) printResearchNotes(brief research.Brief) {
-	out := x.opts.Out
-	s := x.cp.Sessions[x.plan.Root.ID]
-	if s.Clarification != "" {
-		fmt.Fprintln(out, printable(s.Clarification))
-		return
-	}
-	for _, note := range s.Notes {
-		fmt.Fprint(out, printable(note.Text))
-		for _, id := range note.Cites {
-			if id > 0 && id <= len(brief.Sources) && research.WebURL(brief.Sources[id-1].URL) {
-				fmt.Fprintf(out, " [S%d](<%s>)", id, brief.Sources[id-1].URL)
-			}
-		}
-		fmt.Fprintln(out)
-	}
 }
 
 func (x *execution) verify(ctx context.Context) *checkResult {

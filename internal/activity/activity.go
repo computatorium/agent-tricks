@@ -56,16 +56,17 @@ type Steps struct {
 
 // Run is one ax plan or run recorded in a project's state.
 type Run struct {
-	ID      string    `json:"id"`
-	Project string    `json:"project,omitempty"`
-	Task    string    `json:"task"`
-	Host    string    `json:"host"`
-	State   RunState  `json:"state"`
-	Started time.Time `json:"started"`
-	Updated time.Time `json:"updated"`
-	Steps   Steps     `json:"steps"`
-	Next    string    `json:"next,omitempty"` // the exact command that continues it
-	Error   string    `json:"error,omitempty"`
+	ID          string       `json:"id"`
+	Project     string       `json:"project,omitempty"`
+	Task        string       `json:"task"`
+	Host        string       `json:"host"`
+	State       RunState     `json:"state"`
+	Started     time.Time    `json:"started"`
+	Updated     time.Time    `json:"updated"`
+	Steps       Steps        `json:"steps"`
+	Assignments []Assignment `json:"-"`
+	Next        string       `json:"next,omitempty"` // the exact command that continues it
+	Error       string       `json:"error,omitempty"`
 	// Active means someone works on it now: its ax process holds the run lock,
 	// or a lead moved an exported plan's progress within the last two hours.
 	Active bool `json:"active,omitempty"`
@@ -86,22 +87,14 @@ type Live struct {
 	Subagents int       `json:"subagents,omitempty"`
 }
 
-// Brief is the newest research brief of a project.
-type Brief struct {
-	Project  string `json:"project,omitempty"`
-	ID       string `json:"id"`
-	Question string `json:"question"`
-}
-
 // Overview is everything ax knows about the work in progress. Live is ordered
 // waiting, working, idle and newest first within each; Runs unfinished first,
-// then newest; Briefs at most one per project.
+// then newest.
 type Overview struct {
 	At     time.Time   `json:"at"`
 	Live   []Live      `json:"live"`
 	Runs   []Run       `json:"runs"`
 	Awake  awake.State `json:"awake"`
-	Briefs []Brief     `json:"briefs"`
 	Hooks  []string    `json:"hooks,omitempty"` // harnesses whose ax hooks are installed and on, so an empty Live means no open session, not missing hooks
 	Loaded bool        `json:"-"`               // false until the first read finished, so screens can show a reading state instead of empty hints
 	Notes  []string    `json:"notes,omitempty"`

@@ -6,16 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"agenttricks/internal/login"
 )
 
 // fakeLogins is an account registry with fixed answers.
-type fakeLogins struct {
-	dirs  map[string][]string
-	names map[string]string
-}
+type fakeLogins []login.Account
 
-func (f fakeLogins) UsageDirs() (map[string][]string, error) { return f.dirs, nil }
-func (f fakeLogins) Nicknames() (map[string]string, error)   { return f.names, nil }
+func (f fakeLogins) UsageAccounts() ([]login.Account, error) { return f, nil }
 
 func TestAccountDirectoriesAreReadWithoutUsageDirs(t *testing.T) {
 	f := newFixture(t)
@@ -28,7 +26,7 @@ func TestAccountDirectoriesAreReadWithoutUsageDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := f.request(map[string]string{"offline": "true"}, "accounts")
-	req.Base.Logins = fakeLogins{dirs: map[string][]string{"claude": {work}}, names: map[string]string{work: "work"}}
+	req.Base.Logins = fakeLogins{{Harness: "claude", Dir: work, ID: "login-a", Nickname: "work"}}
 	if err := Run(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +37,7 @@ func TestAccountDirectoriesAreReadWithoutUsageDirs(t *testing.T) {
 	f.out.Reset()
 	f.json = true
 	req = f.request(map[string]string{"offline": "true"}, "accounts")
-	req.Base.Logins = fakeLogins{dirs: map[string][]string{"claude": {work}}, names: map[string]string{work: "work"}}
+	req.Base.Logins = fakeLogins{{Harness: "claude", Dir: work, ID: "login-a", Nickname: "work"}}
 	if err := Run(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}

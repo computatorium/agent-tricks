@@ -27,6 +27,9 @@ test("inserting beside a tile preserves the order and visibility of other tiles"
 
 test("tiny spend remains visible and rates retain their units", () => {
   assert.match(format(0.005, "usd"), /^</);
+  assert.match(format(0.938, "usd"), /938/);
+  assert.match(format(0, "usd"), /0[.,]00/);
+  assert.equal(format(null, "usd"), "—");
   assert.match(format(1.25, "usd/hour"), /\/h$/);
   assert.equal(format(60, "tokens/min"), "60/min");
   assert.equal(format(80, "percent"), "80%");

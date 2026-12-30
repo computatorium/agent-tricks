@@ -74,6 +74,9 @@ func (e *env) invoke(ctx context.Context, c *command, args []string, hook bool) 
 		if err := c.checkSub(o.words); err != nil {
 			return err
 		}
+		if err := e.scope(ctx, o); err != nil {
+			return err
+		}
 		e.applyOutput()
 		if err := e.checkGate(o); err != nil {
 			return err
@@ -121,8 +124,27 @@ func (e *env) parse(c *command, args []string) (options, error) {
 	return o, e.applyShared(o)
 }
 
-// app prepares the state the handlers that predate the table expect: default
-// subcommand words, loaded settings and the feature gate.
+// scope is resolved once, before output settings and feature gates. For
+// an automatic team this includes resolving the recommended workflow.
+func (e *env) scope(ctx context.Context, o options) error {
+	c := e.cmd
+	e.workflow = o.get("workflow", "")
+	e.userOnly = c.name == "config" && o.has("user")
+	if c.name == "harness" && len(o.words) == 2 && o.words[0] == "native" && !o.has("host") {
+		e.host = o.words[1]
+	}
+	if c.hasJob {
+		a := app{dir: e.dir, o: o, env: e}
+		req, rec, err := a.resolveJob(ctx, c.name)
+		if err != nil {
+			return err
+		}
+		e.job, e.recommendation = &req, rec
+		e.workflow = core.PrimaryWorkflow(req.Workflow)
+	}
+	return nil
+}
+
 func (e *env) app(o options) (app, error) {
 	c := e.cmd
 	words := c.effectiveWords(o.words)
@@ -132,31 +154,12 @@ func (e *env) app(o options) (app, error) {
 	if c.noTask && o.task != nil && !native {
 		return a, a.showUsage(c.name)
 	}
-	selectedHost := e.host
-	if native && len(words) == 2 && !o.has("host") {
-		selectedHost = words[1]
-	}
-	flow := o.get("workflow", "")
-	if c.hasJob {
-		var err error
-		if _, flow, _, err = a.job(); err != nil {
-			return a, err
-		}
-		flow = core.PrimaryWorkflow(flow)
-	}
 	if e.gateSkipped(o, words) {
 		return a, nil
 	}
 	var err error
-	if o.has("user") && c.name == "config" {
-		a.cfg, err = settings.LoadUser(e.profile, flow, selectedHost)
-	} else {
-		a.cfg, err = settings.LoadFor(e.dir, e.profile, flow, selectedHost)
-	}
-	if err != nil {
-		return a, err
-	}
-	return a, gateError(c, words, a.cfg)
+	a.cfg, err = e.config()
+	return a, err
 }
 
 // gateSkipped names invocations that stay available when their feature is
@@ -306,15 +309,15 @@ const suggestWord = "suggest"
 // modelsSuggest runs ax suggest for ax models suggest, parsing the arguments
 // against the suggest row so both spellings take the same flags.
 func modelsSuggest(ctx context.Context, e *env, args []string) error {
-	e.cmd = &suggestCommand
-	o, err := e.parse(e.cmd, args)
+	cfg, err := e.config()
 	if err != nil {
 		return err
 	}
-	if err := e.checkGate(o); err != nil {
-		return err
+	if !cfg.Enabled("models.suggest") {
+		return switchedOff("models.suggest")
 	}
-	return suggestCommand.run(ctx, e, o)
+	e.cmd = &suggestCommand
+	return e.invoke(ctx, e.cmd, args, false)
 }
 
 // modelWords are the arguments of ax models after any leading shared flags.

@@ -30,11 +30,11 @@ func sessionsGrid(s usage.Snapshot, unicode bool) grid {
 			continue
 		}
 		last, lastKey := lastActive(s, session.Row)
-		g.rows = append(g.rows, rowOf(drill{usage.DimSession, session.ID}, []report.Parts{
+		g.rows = append(g.rows, rowOf(drill{usage.DimSession, sessionValue(session)}, []report.Parts{
 			report.P(report.ToneStrong, report.Clean(report.ShortID(report.SessionID(session.ID)))),
 			report.P(report.ToneNormal, report.Clean(report.SessionHarness(s, session))),
 			report.P(report.ToneNormal, report.Clean(report.ProjectName(session.Project))), report.P(report.ToneNormal, session.Model),
-			report.P(report.ToneStrong, report.CostCell(session.Priced, session.Cost, unicode)), report.P(report.ToneNormal, report.Count(session.Requests)),
+			report.P(report.ToneStrong, report.RowCost(session.Row, unicode)), report.P(report.ToneNormal, report.Count(session.Requests)),
 			subagentCell(session.Row, unicode), last,
 		}, map[int]float64{4: session.Cost, 5: float64(session.Requests), 6: session.SubagentShare(), 7: lastKey}))
 	}
@@ -48,7 +48,7 @@ func projectsGrid(s usage.Snapshot, unicode bool) grid {
 	for _, item := range report.BreakdownRows(s, report.ByProject) {
 		last, lastKey := lastActive(s, item.Row)
 		g.rows = append(g.rows, rowOf(drill{usage.DimProject, projectPath(s, item.Name)}, []report.Parts{
-			report.P(report.ToneStrong, item.Name), report.P(report.ToneStrong, report.CostCell(item.Row.Priced, item.Row.Cost, unicode)),
+			report.P(report.ToneStrong, item.Name), report.P(report.ToneStrong, report.RowCost(item.Row, unicode)),
 			report.P(report.ToneNormal, report.Tokens(item.Row.Tokens())), report.P(report.ToneNormal, report.Count(item.Row.Requests)),
 			subagentCell(item.Row, unicode), last,
 		}, map[int]float64{1: item.Row.Cost, 2: float64(item.Row.Tokens()), 3: float64(item.Row.Requests), 4: item.Row.SubagentShare(), 5: lastKey}))

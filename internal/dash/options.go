@@ -23,12 +23,13 @@ const minInterval = 200 * time.Millisecond
 
 // Options configure Run. Everything that touches the machine can be replaced.
 type Options struct {
-	Device   tui.Device // Run closes it when it returns
-	Session  *app.Session
-	Settings settings.Config
-	Filter   usage.Filter // the filter to open with, including its range; the zero Filter opens on usage.range
-	Notify   func(context.Context, notify.Message) error
-	Now      func() time.Time // time.Now
+	Device    tui.Device // Run closes it when it returns
+	Session   *app.Session
+	Settings  settings.Config
+	OpenUsage bool         // an explicit range or filter on web launch
+	Filter    usage.Filter // the filter to open with, including its range; the zero Filter opens on usage.range
+	Notify    func(context.Context, notify.Message) error
+	Now       func() time.Time // time.Now
 
 	// Where settings are read from and written to: the project, profile and
 	// host the settings were loaded for.
@@ -71,9 +72,6 @@ func (o Options) withDefaults() Options {
 	if o.tipsFor == nil {
 		o.tipsFor = tips.For
 	}
-	if o.Accounts == nil {
-		o.Accounts = realAccounts(o.Session.Config(), o.Project)
-	}
 	if o.Write == nil {
 		o.Write = func(ctx context.Context, key, value string) error {
 			return settings.WriteContext(ctx, o.Project, o.Profile, key, value, true)
@@ -90,12 +88,21 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
+// Read the current session policy each time. Turning off account queries
+// also turns off identity lookups on an already-open dashboard.
+func (o Options) accounts() Accounts {
+	if o.Accounts != nil {
+		return o.Accounts
+	}
+	return realAccounts(o.Session.Config(), o.Project)
+}
+
 // realAccounts is ax account's manager for the machine the session reads. A
 // manager that cannot be made reads as no accounts, so the screen is still
 // useful; ax account says what is wrong.
 func realAccounts(cfg app.Config, project string) Accounts {
 	manager, err := login.New(login.Options{
-		Home: cfg.Home, GOOS: cfg.GOOS, Project: project, Offline: cfg.Offline,
+		Home: cfg.Home, GOOS: cfg.GOOS, Project: project, Offline: cfg.Offline || !cfg.Accounts,
 		Lookup: func(name string) (string, bool) { value := cfg.Env(name); return value, value != "" },
 	})
 	if err != nil {
@@ -108,8 +115,8 @@ func realAccounts(cfg app.Config, project string) Accounts {
 type noAccounts struct{}
 
 func (noAccounts) Status(string) ([]login.HarnessStatus, error) { return nil, nil }
-func (noAccounts) Use(_ context.Context, harness, _ string, _ login.Scope) (login.Used, error) {
-	return login.Used{}, failure.New("cannot switch "+harness+" accounts", "ax account cannot start on this machine").
+func (noAccounts) UseForLaunch(_ context.Context, expected login.Account) error {
+	return failure.New("cannot switch "+expected.Harness+" accounts", "ax account cannot start on this machine").
 		WithHint("ax account status")
 }
 

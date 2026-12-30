@@ -38,7 +38,7 @@ func HeroRows(s usage.Snapshot, unicode bool) []Entry {
 		{Label: P(ToneStrong, ProviderName(top)), Value: P(ToneDim, "top provider"+dot+Percent(share)+" of "+basis)},
 		{Label: rule(heroLabelWidth), Value: rule(34)},
 	}
-	spend := join(P(ToneStrong, Money(total.Cost)), P(ToneDim, Dot(unicode)+RangeName(stats.Range)+" at API prices"))
+	spend := join(P(ToneStrong, RowCost(total, unicode)), P(ToneDim, Dot(unicode)+RangeName(stats.Range)+" at API prices"))
 	if trend, kind := Change(stats, unicode); kind != TrendNone {
 		spend = join(spend, P(ToneDim, dot), trend)
 	}
@@ -51,7 +51,7 @@ func HeroRows(s usage.Snapshot, unicode bool) []Entry {
 			" across %s %s%s%s cache hit", Count(stats.SessionCount), Plural(stats.SessionCount, "session"), dot, Percent(total.CacheHit()))))},
 	)
 	if name, row, ok := TopModel(stats); ok {
-		rows = append(rows, Entry{Label: P(ToneDim, "top model"), Value: join(P(ToneStrong, name), P(ToneDim, Dot(unicode)+CostCell(row.Priced, row.Cost, unicode)))})
+		rows = append(rows, Entry{Label: P(ToneDim, "top model"), Value: join(P(ToneStrong, name), P(ToneDim, Dot(unicode)+RowCost(row, unicode)))})
 	}
 	if stats.Rate > 0 {
 		rows = append(rows, Entry{Label: P(ToneDim, "burn"), Value: join(P(ToneStrong, Money(stats.Burn)+"/h"), P(ToneDim, fmt.Sprintf(
@@ -200,7 +200,7 @@ func ModelsTable(stats usage.Stats, limit int, wide, unicode bool) Table {
 			cells = append(cells, P(ToneNormal, Count(r.Requests)))
 		}
 		share := fraction(basis(r), whole)
-		cells = append(cells, P(ToneStrong, CostCell(r.Priced, r.Cost, unicode)),
+		cells = append(cells, P(ToneStrong, RowCost(r, unicode)),
 			join(Bar(share, 14, ToneNormal, unicode), P(ToneDim, fmt.Sprintf(" %4s", Percent(share)))))
 		table.Rows = append(table.Rows, cells)
 	}

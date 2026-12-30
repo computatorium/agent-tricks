@@ -13,6 +13,8 @@ import (
 )
 
 func (a app) integration(ctx context.Context, cmd string) error {
+	// Removing every integration still leaves project runs and user settings.
+	full := cmd == "uninstall" && !a.o.has("host") && (len(a.o.words) == 0 || slices.Equal(a.o.words, []string{"all"}))
 	cmd, words, handled, err := a.routeIntegration(ctx, cmd, slices.Clone(a.o.words))
 	if handled || err != nil {
 		return err
@@ -39,12 +41,16 @@ func (a app) integration(ctx context.Context, cmd string) error {
 		return err
 	}
 	if a.o.has("dry-run") {
-		if cmd == "uninstall" && removesEveryHost(targets) {
+		if full {
 			return a.previewAxState(ctx)
 		}
 		return nil
 	}
-	return a.applyIntegration(ctx, cmd, targets)
+	err = a.applyIntegration(cmd, targets)
+	if full && err == nil {
+		return a.removeAxState(ctx)
+	}
+	return err
 }
 
 // routeIntegration maps the skill and harness subcommands onto install,
@@ -179,7 +185,7 @@ func (a app) integrationTargets(cmd string, words []string, named bool) ([]strin
 	return targets, nil
 }
 
-func (a app) applyIntegration(ctx context.Context, cmd string, names []string) error {
+func (a app) applyIntegration(cmd string, names []string) error {
 	var problems []error
 	for _, name := range names {
 		var paths []string
@@ -196,17 +202,7 @@ func (a app) applyIntegration(ctx context.Context, cmd string, names []string) e
 			problems = append(problems, fmt.Errorf("%s: %w", name, e))
 		}
 	}
-	if cmd == "uninstall" && removesEveryHost(names) {
-		problems = append(problems, a.removeAxState(ctx))
-	}
 	return errors.Join(problems...)
-}
-
-// removesEveryHost reports whether names cover every harness ax supports, which
-// is what makes an uninstall a full one (R2). The count of words a user typed
-// says nothing: --host codex fills the same list as the word codex.
-func removesEveryHost(names []string) bool {
-	return !slices.ContainsFunc(host.List(), func(h host.Info) bool { return !slices.Contains(names, h.Name) })
 }
 
 // disabledInstall returns the feature switch that blocks installing into name,

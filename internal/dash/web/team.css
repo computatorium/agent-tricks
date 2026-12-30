@@ -1,0 +1,54 @@
+.planner, .model-choices[open], .roles[open] { display: grid; gap: 16px; }
+.planner { --label: 8em; }
+.planner .fields { gap: 12px; }
+.planner .fields:has(.examples) { grid-template-columns: var(--label) minmax(0, 1fr); gap: 12px var(--field-gap); }
+.planner .fields:has(.examples) .field { grid-column: 1 / -1; }
+.examples { grid-column: 2; font-size: 14px; }
+.examples > div { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-top: 6px; }
+.advanced > details { margin: 12px 0 0 14px; }
+.preview-result h2 code { font-size: 1em; }
+.preview-result .commands details { font-size: 14px; }
+.preview-result .commands code { margin-top: 6px; }
+@media (max-width: 590px) {
+  .planner .fields:has(.examples) { grid-template-columns: minmax(0,1fr); }
+}
+.planner details:not(.model-choices, .roles) > .fields { margin-top: 12px; }
+.planner textarea { width: 100%; }
+.planner input[type=number] { width: 9em; }
+.planner .field .hint { margin-top: 4px; }
+.planner .roles { margin-left: 16px; }
+.roles .field > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9em, 1fr); gap: 8px; }
+.planner > .actions { margin-top: 4px; }
+.preview { scroll-margin-top: 16px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; }
+.preview-result { display: grid; gap: 24px; }
+.preview-result header > * + *, .preview-result section > * + * { margin-top: 8px; }
+.preview-result section code { display: block; }
+.preview-result .commands code { padding: 10px; background: var(--field); }
+.notice { display: flex; gap: 10px; align-items: baseline; }
+.notice .icon { position: relative; top: .17em; }
+.notice .hint { margin-top: 2px; }
+.assignment { padding-block: 9px; border-block-end: 1px solid var(--line); }
+.assignment summary {
+  display: grid; grid-template-columns: 1em 4.6em minmax(7em, 1.1fr) minmax(10em, 2fr) minmax(4em, auto);
+  gap: 8px; align-items: baseline; width: 100%; color: var(--ink);
+}
+.assignment summary::-webkit-details-marker { display: none; }
+.assignment summary::before { content: "›"; color: var(--accent); font-weight: bold; text-align: center; }
+.assignment[open] summary::before { transform: rotate(90deg); }
+.assignment summary strong { color: var(--accent); font-weight: 500; }
+.assignment-model { font: 13px/1.5 ui-monospace, monospace; }
+.assignment-body { margin: 10px 0 6px 24px; }
+.assignment-body dd { white-space: pre-line; }
+.step { color: var(--muted); font-size: 14px; }
+.conditional { margin-top: 16px; }
+@media (max-width: 590px) {
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .preview .group-metrics { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .planner .examples { grid-column: auto; }
+  .planner .examples > div { flex-wrap: wrap; }
+  .planner .field :is(input:not([type=number]), select) { width: 100%; }
+  .roles .field > div { grid-template-columns: minmax(0, 1fr) 9em; }
+  .assignment summary { grid-template-columns: 1em 4.5em minmax(0, 1fr) auto; row-gap: 2px; }
+  .assignment-model { grid-area: 2 / 2 / 3 / -1; }
+  .assignment-body { margin-left: 0; }
+}

@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 // A variable another provider's own list claims is never sent to a

@@ -80,9 +80,10 @@ func accountSubs() []string {
 }
 
 var accountCommand = command{
+	primary:  true,
 	name:     "account",
 	category: categoryHarness,
-	summary:  "Add, sign in, switch and remove several logins per harness.",
+	summary:  "Manage and switch harness logins.",
 	usage:    accountUsage(),
 	flags: []flagSpec{
 		{"adopt", "DIR", "Register an existing directory as the account instead of making one"},

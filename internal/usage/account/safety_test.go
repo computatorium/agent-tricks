@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 // credentialFiles makes a login of each harness whose credential files cannot be read.

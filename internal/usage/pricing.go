@@ -1,54 +1,31 @@
 package usage
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/ratings"
 )
 
 const (
-	perMillion = 1_000_000.0
-	// defaultLongThreshold is where the price table's context_over_200k terms
-	// begin to apply when the row names no size of its own.
-	defaultLongThreshold = 200_000
-	oneHourWriteFactor   = 2.0 // Anthropic's 1-hour cache write costs twice the input price
-	priceSource          = "ax model prices"
+	perMillion  = 1_000_000.0
+	priceSource = "ax model prices"
 )
 
-var tierFactors atomic.Pointer[func(provider, tier string) (float64, bool)]
-
-// SetTierFactors installs the function that says how a service tier changes
-// the standard price of a provider's tokens; ok is false for a tier that is
-// not priced. The provider registry installs it, because this package cannot
-// import the registry.
-func SetTierFactors(f func(provider, tier string) (float64, bool)) { tierFactors.Store(&f) }
-
-func tierFactor(provider, tier string) (float64, bool) {
-	if f := tierFactors.Load(); f != nil {
-		return (*f)(strings.ToLower(provider), strings.ToLower(tier))
-	}
-	return 0, false
-}
-
-// tableRows reads the embedded price table once and shares it.
-var tableRows = sync.OnceValues(func() ([]ratings.Price, error) { return ratings.ReadPrices("") })
-
-// entry is one usable row of the price table, reduced to rates per token.
+// Keep incomplete listings in the index so they cannot inherit another
+// provider's rate, or the price of a similarly named base model.
 type entry struct {
-	overrides []contextPrice
-	rates     Rates
-	over      *Rates // rates once the prompt exceeds overAt tokens
-	overAt    int64  // the row's own context tier size, else defaultLongThreshold
-	batch     *entry // rates of the batch route, where the table lists one
-	provider  string
-	direct    bool // the name carries no "vendor/" prefix, so it is the vendor's own listing
-	date      string
-	id        string // lower case, as listed
+	unpriced bool
+	base     rateSet
+	changes  []priceChange
+	batch    *entry // rates of the batch route, where the table lists one
+	provider string
+	direct   bool // the name carries no "vendor/" prefix, so it is the vendor's own listing
+	date     string
+	id       string // lower case, as listed
 }
 
 type memoKey struct{ provider, model string }
@@ -78,12 +55,9 @@ func NewPricer(rows []ratings.Price, now time.Time, staleAfter time.Duration) Pr
 		if row.Date > newest {
 			newest = row.Date
 		}
-		e, ok := newEntry(row)
-		if !ok {
-			continue
-		}
+		e := newEntry(row)
 		full := strings.ToLower(row.ID)
-		if base, isBatch := strings.CutSuffix(full, ":batch"); isBatch {
+		if base, isBatch := strings.CutSuffix(full, ":batch"); isBatch && !e.unpriced {
 			batches[dashed(base)] = e
 		}
 		if e.direct {
@@ -98,131 +72,10 @@ func NewPricer(rows []ratings.Price, now time.Time, staleAfter time.Duration) Pr
 		e.batch = batches[e.provider+"/"+dashed(e.id)]
 	}
 	p.status = PriceStatus{Rows: len(rows), AsOf: newest, Source: priceSource}
-	if when, err := time.Parse(time.DateOnly, newest); err != nil || now.Sub(when) > staleAfter {
+	if when, err := time.Parse(time.DateOnly, newest); err != nil || staleAfter > 0 && now.Sub(when) > staleAfter {
 		p.status.Stale = true
 	}
 	return p
-}
-
-// DefaultPricer prices from the embedded (or refreshed) table in internal/ratings.
-func DefaultPricer(now time.Time, staleAfter time.Duration) (Pricer, error) {
-	rows, err := tableRows()
-	if err != nil {
-		return nil, err
-	}
-	return NewPricer(rows, now, staleAfter), nil
-}
-
-type contextPrice struct {
-	minPrompt int64
-	rates     Rates
-}
-
-type routeOverride struct {
-	MinPrompt  int64       `json:"min_prompt_tokens"`
-	Prompt     json.Number `json:"prompt"`
-	Completion json.Number `json:"completion"`
-	Read       json.Number `json:"input_cache_read"`
-	Write      json.Number `json:"input_cache_write"`
-	WriteHour  json.Number `json:"input_cache_write_1h"`
-	Start      string      `json:"utc_start"`
-	End        string      `json:"utc_end"`
-}
-
-func (o routeOverride) rates(base Rates) Rates {
-	for _, field := range []struct {
-		value json.Number
-		rate  *float64
-	}{
-		{o.Prompt, &base.Input}, {o.Completion, &base.Output}, {o.Read, &base.CacheRead}, {o.Write, &base.CacheWrite}, {o.WriteHour, &base.CacheWrite1h},
-	} {
-		if n, err := field.value.Float64(); err == nil && n >= 0 {
-			*field.rate = n
-		}
-	}
-	return base
-}
-
-// priceTerms is the part of a row's raw terms that changes what a request costs.
-type priceTerms struct {
-	Overrides []routeOverride `json:"overrides"`
-	Over      *struct {
-		Input      *float64 `json:"input"`
-		Output     *float64 `json:"output"`
-		CacheRead  *float64 `json:"cache_read"`
-		CacheWrite *float64 `json:"cache_write"`
-	} `json:"context_over_200k"`
-	ByTTL *struct {
-		OneHour *float64 `json:"1_hour"`
-	} `json:"cache_write_usd_per_million_by_ttl"`
-	OneHourPerToken json.Number `json:"input_cache_write_1h"`
-	Tiers           []struct {
-		Input *float64 `json:"input"`
-		Tier  struct {
-			Type string `json:"type"`
-			Size int64  `json:"size"`
-		} `json:"tier"`
-	} `json:"tiers"`
-}
-
-// overSize is the prompt size from which the row's long-context rates apply:
-// the size of the context tier that carries those rates.
-func (t priceTerms) overSize() int64 {
-	for _, tier := range t.Tiers {
-		if tier.Tier.Type == "context" && tier.Tier.Size > 0 && tier.Input != nil && t.Over != nil && t.Over.Input != nil && *tier.Input == *t.Over.Input {
-			return tier.Tier.Size
-		}
-	}
-	return defaultLongThreshold
-}
-
-func newEntry(row ratings.Price) (*entry, bool) {
-	// Rows without both prices, or free of charge, say nothing about cost.
-	if row.Input == nil || row.Output == nil || *row.Input == 0 && *row.Output == 0 {
-		return nil, false
-	}
-	var terms priceTerms
-	if len(row.Terms) > 0 {
-		// A row whose terms do not decode keeps its base rates.
-		_ = json.Unmarshal(row.Terms, &terms)
-	}
-	input := *row.Input
-	read, write := valueOr(row.CacheRead, input), valueOr(row.CacheWrite, input)
-	oneHour := input
-	if row.CacheWrite != nil {
-		oneHour = input * oneHourWriteFactor
-	}
-	explicit := false
-	if terms.ByTTL != nil && terms.ByTTL.OneHour != nil {
-		oneHour, explicit = *terms.ByTTL.OneHour, true
-	} else if perToken, err := terms.OneHourPerToken.Float64(); err == nil && perToken > 0 {
-		oneHour, explicit = perToken*perMillion, true
-	}
-	e := &entry{
-		rates:    perToken(input, *row.Output, read, write, oneHour),
-		provider: strings.ToLower(row.Provider),
-		direct:   !strings.Contains(row.ID, "/"),
-		date:     row.Date,
-		id:       strings.ToLower(row.ID),
-	}
-	if o := terms.Over; o != nil && o.Input != nil && o.Output != nil {
-		overWrite := valueOr(o.CacheWrite, write)
-		overOneHour := oneHour
-		if !explicit {
-			overOneHour = *o.Input
-			if row.CacheWrite != nil {
-				overOneHour *= oneHourWriteFactor
-			}
-		}
-		rates := perToken(*o.Input, *o.Output, valueOr(o.CacheRead, read), overWrite, overOneHour)
-		e.over, e.overAt = &rates, terms.overSize()
-	}
-	for _, o := range terms.Overrides {
-		if o.MinPrompt > 0 && o.Start == "" && o.End == "" {
-			e.overrides = append(e.overrides, contextPrice{o.MinPrompt, o.rates(e.rates)})
-		}
-	}
-	return e, true
 }
 
 // dashed lets a reseller's "claude-opus-4.8" meet the vendor's "claude-opus-4-8".
@@ -278,44 +131,50 @@ func isDigits(text string) bool {
 	return err == nil
 }
 
-// pick chooses among rows that list the same name: the requested provider's
-// own listing, then a vendor listing over a reseller's, then the newest.
+// Prefer the requested provider even when a reseller uses a more specific
+// spelling. A different provider can only supply an estimate.
 func pick(list []*entry, provider string) *entry {
 	var best *entry
-	rank := func(e *entry) int {
-		score := 0
-		if provider != "" && e.provider == provider {
-			score += 2
-		}
-		if e.direct {
-			score++
-		}
-		return score
-	}
 	for _, e := range list {
-		if best == nil || rank(e) > rank(best) || rank(e) == rank(best) && e.date > best.date {
+		if provider != "" && provider != e.provider {
+			continue
+		}
+		if best == nil || e.direct && !best.direct || e.direct == best.direct && e.date > best.date {
 			best = e
 		}
 	}
 	return best
 }
 
+func (p *tablePricer) match(provider string, names []string, kind Priced) memoValue {
+	for _, name := range names {
+		if e := pick(p.byName[name], provider); e != nil {
+			if e.unpriced {
+				return memoValue{priced: PricedNone}
+			}
+			return memoValue{e, kind}
+		}
+	}
+	if provider != "" {
+		return p.match("", names, PricedApprox)
+	}
+	return memoValue{}
+}
+
 func (p *tablePricer) lookup(provider, model string) memoValue {
 	full := strings.ToLower(model)
 	bare := full[strings.LastIndex(full, "/")+1:]
 	plain := stripVariant(bare)
-	for _, name := range []string{full, bare, plain} {
-		if e := pick(p.byName[name], provider); e != nil {
-			return memoValue{e, PricedExact}
-		}
+	if hit := p.match(provider, []string{full, bare, plain}, PricedExact); hit.priced != "" {
+		return hit
 	}
 	// A base model's price stands in for a variant, such as foo-codex-spark
 	// for foo-codex; at least two name parts stay.
 	parts := strings.Split(plain, "-")
 	for len(parts) > 2 {
 		parts = parts[:len(parts)-1]
-		if e := pick(p.byName[strings.Join(parts, "-")], provider); e != nil {
-			return memoValue{e, PricedApprox}
+		if hit := p.match(provider, []string{strings.Join(parts, "-")}, PricedApprox); hit.priced != "" {
+			return hit
 		}
 	}
 	return memoValue{nil, PricedNone}
@@ -342,7 +201,7 @@ func (p *tablePricer) Resolve(provider, model string) (Rates, Priced) {
 	if found.entry == nil {
 		return Rates{}, PricedNone
 	}
-	return found.entry.rates, found.priced
+	return found.entry.base.rates, found.priced
 }
 
 // Cost implements Pricer. Long-context rates apply to the whole request once
@@ -358,29 +217,39 @@ func (p *tablePricer) Cost(e Event) (float64, Priced) {
 		return 0, PricedNone
 	}
 	selected := found.entry
+	priced := found.priced
 	factor := 1.0
-	switch {
-	case e.ServiceTier == "":
-	case e.ServiceTier == "batch" && found.entry.batch != nil:
-		selected = found.entry.batch
+	switch tier := strings.ToLower(strings.TrimSpace(e.ServiceTier)); tier {
+	case "", "default", "auto", "standard":
+	case "batch":
+		if selected.batch != nil {
+			selected = selected.batch
+			break
+		}
+		fallthrough
 	default:
-		if f, ok := tierFactor(e.Provider, e.ServiceTier); ok {
-			factor = f
+		// Without the model's own tier quote a provider factor or
+		// standard rate is only an estimate.
+		priced = PricedApprox
+		if p, ok := provider.Lookup(selected.provider); ok {
+			for _, rule := range p.Tiers {
+				if rule.Tier == tier && rule.Factor > 0 {
+					factor = rule.Factor
+					break
+				}
+			}
 		}
 	}
-	rates := selected.rates
-	if selected.over != nil && e.Context() > selected.overAt {
-		rates = *selected.over
-	}
-	var threshold int64
-	for _, override := range selected.overrides {
-		if override.minPrompt <= e.Context() && override.minPrompt > threshold {
-			rates, threshold = override.rates, override.minPrompt
+	rates, approx := selected.forEvent(e)
+	if approx || priced == PricedApprox {
+		if e.HasCost {
+			return e.Cost, PricedRecorded
 		}
+		priced = PricedApprox
 	}
 	cost := factor * (float64(e.Input)*rates.Input + float64(e.Output)*rates.Output + float64(e.CacheRead)*rates.CacheRead +
 		float64(e.CacheWrite)*rates.CacheWrite + float64(e.CacheWrite1h)*rates.CacheWrite1h)
-	return cost, found.priced
+	return cost, priced
 }
 
 // Status implements Pricer.

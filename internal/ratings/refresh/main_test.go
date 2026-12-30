@@ -1,13 +1,13 @@
 package refresh
 
 import (
-	"agenttricks/internal/testenv"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"agenttricks/internal/ratings"
+	"agenttricks/internal/testenv"
 )
 
 // TestMain confines the tests to a temporary directory.
@@ -51,5 +51,14 @@ func TestCacheSeedingIsAtomicAndNeedsNoCheckout(t *testing.T) {
 func TestRunRejectsUnknownCommands(t *testing.T) {
 	if err := Run([]string{"nope"}); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Fatalf("Run = %v", err)
+	}
+}
+
+func TestSourceSizeLimit(t *testing.T) {
+	for _, size := range []int{0, 12, 13, 100} {
+		data, err := readSource(strings.NewReader(strings.Repeat("x", size)), 12)
+		if size > 12 && (err == nil || data != nil) || size <= 12 && (err != nil || len(data) != size) {
+			t.Fatalf("%d bytes returned %d, %v", size, len(data), err)
+		}
 	}
 }

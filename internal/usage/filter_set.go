@@ -46,6 +46,18 @@ func (f *Filter) SetExact(dimension, value string) error {
 	return nil
 }
 
+// Exact returns a single literal selection. Patterns and compound filters
+// must remain in the free-text query.
+func (f Filter) Exact(d Dimension) string {
+	list := f.list(d)
+	if list != nil && len(*list) == 1 {
+		if value, ok := strings.CutPrefix((*list)[0], exactPrefix); ok {
+			return value
+		}
+	}
+	return ""
+}
+
 // Clear removes what the filter says about one dimension.
 func (f *Filter) Clear(dimension Dimension) {
 	if list := f.list(dimension); list != nil {

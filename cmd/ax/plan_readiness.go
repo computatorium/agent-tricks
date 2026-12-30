@@ -1,37 +1,32 @@
 package main
 
 import (
+	"context"
+	"time"
+
 	"agenttricks/internal/core"
-	"agenttricks/internal/ratings"
-	"agenttricks/internal/settings"
+	"agenttricks/internal/planning"
+	"agenttricks/internal/usage"
+	usageapp "agenttricks/internal/usage/app"
 )
 
-// readiness gathers the warnings and estimates for a plan before it renders.
-// The facts come from the machine; the judgement lives in internal/core.
-func (a app) readiness(p core.Plan, cfg settings.Config) ([]core.Warning, *core.Estimates) {
-	est := core.EstimatePlan(p, planPrices(), a.tokenOverride())
-	facts := a.planFacts(p, cfg, est.Seconds)
-	return core.Preflight(p, facts, est), &est
+func (a app) assess(ctx context.Context, p *core.Plan) error {
+	readings, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return planning.Assess(ctx, a.dir, a.cfg.Harness, p, a.tokenOverride(), a.localPlans(readings), time.Now())
 }
 
-// planPrices answers from the published price table; a table that cannot be
-// read leaves every price unknown, which the estimate reports.
-func planPrices() core.PriceFn {
-	prices, err := ratings.ReadPrices("")
+func (a app) localPlans(ctx context.Context) []usage.Plan {
+	conf := usageapp.Config{Offline: true, UseCache: true}.WithSettings(a.cfg)
+	session, err := usageapp.Open(conf)
 	if err != nil {
-		return func(string, string) (core.Rate, bool) { return core.Rate{}, false }
+		return nil // no usage data means no limit warning
 	}
-	type key struct{ route, id string }
-	byModel := make(map[key]core.Rate, len(prices))
-	for _, price := range prices {
-		if price.Input != nil && price.Output != nil {
-			byModel[key{price.Route, price.ID}] = core.Rate{InputPerM: *price.Input, OutputPerM: *price.Output}
-		}
+	defer session.Close() // the cache is an optimisation only
+	if _, err := session.Refresh(ctx, nil); err != nil {
+		return nil
 	}
-	return func(route, id string) (core.Rate, bool) {
-		rate, ok := byModel[key{route, id}]
-		return rate, ok
-	}
+	return session.Snapshot(usage.Filter{}).Plans
 }
 
 // tokenOverride is --input-tokens and --output-tokens per session, when both

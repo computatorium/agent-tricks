@@ -44,7 +44,6 @@ func claudeAdapter() adapter {
 			ReadOnly:       true,
 			WorkspaceWrite: true,
 		},
-		models:    roleModels{heavy: "anthropic/opus", light: "anthropic/sonnet"},
 		build:     claudeInvocation,
 		preflight: preflightClaude,
 		skillDir: func(home string) string {

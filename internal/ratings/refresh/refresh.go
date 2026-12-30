@@ -21,7 +21,7 @@ const Usage = "usage: ax models refresh --evidence prices|scores [flags]   (from
 
 // Run refreshes one evidence dataset. args[0] is "prices" or "scores"; the
 // rest are that dataset's flags (--cache writes to the ax cache directory,
-// which ax prefers over its built-in data when it is newer and complete; the
+// which ax prefers if it is at least as recent and complete; the
 // built-in copy needs no source checkout). Output goes to standard output and
 // errors are returned. It is the whole refresh: fetch, validate, write.
 func Run(args []string) error {
@@ -46,9 +46,31 @@ func validateDate(date string) error {
 	return err
 }
 
+const maxSourceBytes = 64 << 20
+
+func readSource(r io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("feed exceeds %d bytes", limit)
+	}
+	return data, nil
+}
+
+func readLocal(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readSource(f, maxSourceBytes)
+}
+
 func load(local, url string) ([]byte, error) {
 	if local != "" {
-		return os.ReadFile(local)
+		return readLocal(local)
 	}
 	client := http.Client{Timeout: 60 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, url, nil)
@@ -64,7 +86,7 @@ func load(local, url string) ([]byte, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, response.Status)
 	}
-	return io.ReadAll(response.Body)
+	return readSource(response.Body, maxSourceBytes)
 }
 
 func writeRows[T, R any](path string, rows []T, validate func(string) ([]R, error), beforePublish func() error) error {

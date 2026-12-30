@@ -91,20 +91,6 @@ type adapter struct {
 	commandArgs func(binary string, args []string) []string
 	hooks       *hookSpec
 	hookNote    string
-	models      roleModels
-}
-
-// roleModels are the models a harness's roles use when the settings name
-// none. Every field may be empty: the catalog then chooses.
-type roleModels struct {
-	heavy, light string // for the roles that judge (orchestrator, reviewer, integrator) and for the rest
-	// byEffort is completed by low, medium or high when the harness selects
-	// the effort through the model name.
-	byEffort string
-	// budget is the builder's model under the budget profile.
-	budget string
-	// fixedEffort says the budget profile must leave the builder's effort alone.
-	fixedEffort bool
 }
 
 // fallbackProvider is the route of a harness whose adapter names none.
@@ -116,45 +102,6 @@ func DefaultProvider(name string) string {
 		return a.Provider
 	}
 	return fallbackProvider
-}
-
-// BudgetEffort is the effort the budget profile gives a builder in a harness,
-// or "" where it must not set one.
-func BudgetEffort(name string) string {
-	if a, err := lookup(name); err == nil && a.models.fixedEffort {
-		return ""
-	}
-	return "low"
-}
-
-// DefaultModel is the model a role uses in a harness when the settings name
-// none, or "" to let the catalog choose. heavy marks a role that judges work;
-// budget marks the builder under the budget profile. budgetChoice reports that
-// the answer is what it is because of the budget profile.
-func DefaultModel(name string, heavy bool, effort string, budget bool) (model string, budgetChoice bool) {
-	a, err := lookup(name)
-	if err != nil {
-		return "", false
-	}
-	m := a.models
-	switch {
-	case m.budget != "":
-		if budget {
-			return m.budget, true
-		}
-		return "", false
-	case m.byEffort != "":
-		switch {
-		case effort == "low" || effort == "medium" || effort == "high":
-			return m.byEffort + effort, budget && effort == "low"
-		case heavy:
-			return m.byEffort + "high", false
-		}
-		return m.byEffort + "medium", false
-	case heavy && m.heavy != "":
-		return m.heavy, false
-	}
-	return m.light, false
 }
 
 var adapters = [...]adapter{codexAdapter(), piAdapter(), claudeAdapter(), agyAdapter(), opencodeAdapter(), cursorAdapter(), zedAdapter(), vscodeAdapter(), hermesAdapter()}

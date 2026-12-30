@@ -10,7 +10,7 @@ import (
 func TestAccountsJoinTrackedAndConfiguredLogins(t *testing.T) {
 	snap := usage.Snapshot{
 		Offline:  true,
-		Accounts: []usage.Account{{Key: "tracked", Provider: "anthropic", Harness: "claude", Nickname: "WORK"}},
+		Accounts: []usage.Account{{Key: "tracked", Provider: "anthropic", Harness: "claude", LoginID: "work", Nickname: "WORK"}},
 	}
 	logins := []login.HarnessStatus{
 		{Harness: "claude", Accounts: []login.Listed{
@@ -115,5 +115,22 @@ func TestSignedInDefaultLoginWithoutBillingRemainsVisible(t *testing.T) {
 	if len(accounts) != 2 || accounts[0].Key != "login:pi/default" || !accounts[0].Managed ||
 		!accounts[0].RegistryOnly || accounts[1].Key != "login:pi/work" {
 		t.Errorf("accounts = %+v", accounts)
+	}
+}
+
+func TestRenamingCannotMoveBillingToAReusedNickname(t *testing.T) {
+	s := usage.Snapshot{Accounts: []usage.Account{{Key: "paid", Harness: "claude", LoginID: "first", Nickname: "work"}}}
+	logins := []login.HarnessStatus{{Harness: "claude", Accounts: []login.Listed{
+		{Account: login.Account{ID: "second", Nickname: "work"}},
+		{Account: login.Account{ID: "first", Nickname: "studio"}},
+	}}}
+	rows := Accounts(s, logins)
+	if len(rows) != 2 || rows[0].Nickname != "studio" || rows[0].Listed.ID != "first" ||
+		rows[1].Listed.ID != "second" || !rows[1].RegistryOnly {
+		t.Fatalf("stale billing row: %+v", rows)
+	}
+	logins[0].Accounts = logins[0].Accounts[:1]
+	if got := Accounts(s, logins); len(got) != 2 || got[0].Managed {
+		t.Fatalf("old name switched to another login: %+v", got)
 	}
 }

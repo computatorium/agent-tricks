@@ -3,6 +3,7 @@
 package main
 
 import (
+	"agenttricks/internal/planning"
 	"context"
 	"errors"
 	"io"
@@ -23,7 +24,7 @@ func TestNativePassthroughCancelEndsTheWholeTree(t *testing.T) {
 	}
 	testCLI(t)
 	bin, pidFile := t.TempDir(), filepath.Join(t.TempDir(), "pid")
-	script := "#!/bin/sh\n" + shellQuote(sleep) + " 300 &\necho $! > " + shellQuote(pidFile) + "\nwait\n"
+	script := "#!/bin/sh\n" + planning.Quote(sleep) + " 300 &\necho $! > " + planning.Quote(pidFile) + "\nwait\n"
 	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -37,7 +37,6 @@ func piAdapter() adapter {
 			Effort:       true,
 			ReadOnly:     true,
 		},
-		models:    roleModels{light: "openai/gpt-6-luna"},
 		build:     buildPi,
 		preflight: preflightPi,
 		skillDir: func(home string) string {

@@ -87,7 +87,6 @@ func areaLocations() ([]location, error) {
 		{"state.reset", dirs.Reset, "Reset backups", dirs.StateOf},
 		{"state.usage", dirs.UsageHistory, "Manually recorded subscription quota resets", dirs.StateOf},
 		{"state.install", dirs.Integrations, "Install locks and receipts of interrupted installs", dirs.StateOf},
-		{"cache.research", dirs.Research, "Search and page cache, pacing locks", dirs.CacheOf},
 		{"cache.evidence", dirs.Evidence, "Refreshed model prices and scores", dirs.CacheOf},
 		{"cache.usage", dirs.Usage, "Parsed usage logs, limit samples, alerts sent", dirs.CacheOf},
 	} {

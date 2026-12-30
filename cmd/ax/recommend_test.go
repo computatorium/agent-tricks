@@ -1,8 +1,8 @@
 package main
 
 import (
+	"agenttricks/internal/planning"
 	"encoding/json"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -59,27 +59,6 @@ func TestLeadWorkflowsOnTheCommandLine(t *testing.T) {
 	}
 }
 
-func TestProjectFactsFindGitSizeAndChecks(t *testing.T) {
-	dir := t.TempDir()
-	if got := projectFacts(dir, false); got.Git || got.Checks || got.Files != 0 {
-		t.Fatalf("empty directory: %+v", got)
-	}
-	writeTestFile(t, filepath.Join(dir, ".git", "HEAD"), "ref")
-	writeTestFile(t, filepath.Join(dir, "go.mod"), "module x")
-	writeTestFile(t, filepath.Join(dir, "a.go"), "package a")
-	writeTestFile(t, filepath.Join(dir, "sub", "b.go"), "package b")
-	writeTestFile(t, filepath.Join(dir, "sub", "c.py"), "")
-	writeTestFile(t, filepath.Join(dir, "node_modules", "d.js"), "")
-	got := projectFacts(filepath.Join(dir, "sub"), false)
-	if !got.Git || got.Checks || got.Files != 2 {
-		t.Fatalf("subdirectory: %+v", got)
-	}
-	got = projectFacts(dir, false)
-	if !got.Git || !got.Checks || got.Files != 3 || got.Languages[0] != "go" {
-		t.Fatalf("root: %+v", got)
-	}
-}
-
 func TestLowParallelLimitWarnsInPlanAndStopsExpand(t *testing.T) {
 	call := testCLI(t)
 	out := commandOutput(t, call, "plan", "1x1", "build", "--max-parallel", "2", "--format", "table", "--", "t")
@@ -128,7 +107,7 @@ func TestCurrentSessionRecommendationKeepsTheThread(t *testing.T) {
 		t.Fatalf("%s, %v", out, err)
 	}
 	accept := plan.Recommended.Accept
-	for _, want := range []string{"ax expand ", "--existing-session", "--session-model 'openai/gpt-6.2-sol'", "--session-effort 'high'", "--project " + shellQuote(project), "--max-cost '5'"} {
+	for _, want := range []string{"ax expand ", "--existing-session", "--session-model 'openai/gpt-6.2-sol'", "--session-effort 'high'", "--project " + planning.Quote(project), "--max-cost '5'"} {
 		if !strings.Contains(accept, want) {
 			t.Errorf("accept: %s, missing %s", accept, want)
 		}

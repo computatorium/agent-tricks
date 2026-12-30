@@ -1,0 +1,13 @@
+{
+  "codex": {"budget": "luna@latest"},
+  "claude": {"heavy": "anthropic/opus", "light": "anthropic/sonnet"},
+  "pi": {"light": "openai/gpt-6-luna"},
+  "agy": {
+    "by_effort": {
+      "low": "google/gemini-3.8-flash-low",
+      "medium": "google/gemini-3.8-flash-medium",
+      "high": "google/gemini-3.8-flash-high"
+    }
+  },
+  "cursor": {"fixed_effort": true}
+}

@@ -26,9 +26,8 @@ var located = []string{
 }
 
 // cleared are variables that would make a test behave as if run inside a
-// harness or with the user's keys, and harness locations whose default is
-// already under the home directory.
-var cleared = []string{"AX_HOST", "COPILOT_HOME", "HERMES_HOME", "TAVILY_API_KEY", "MOJEEK_API_KEY", "AX_SEARXNG_URL", "AX_WIKIMEDIA_CONTACT"}
+// harness, or carry the invoking process's Git configuration into fixtures.
+var cleared = []string{"AX_HOST", "COPILOT_HOME", "HERMES_HOME", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"}
 
 var dir string
 

@@ -176,7 +176,7 @@ func TestCustomWorkflowNamesWorkInALeadList(t *testing.T) {
 }
 
 func TestEveryAssignmentSaysWhatItDoesAndMayWrite(t *testing.T) {
-	for _, flow := range []string{"build", "review", "fix", "integrate", "research", "build+review"} {
+	for _, flow := range []string{"build", "review", "fix", "integrate", "build+review"} {
 		shape := ".x2"
 		if strings.Contains(flow, "+") {
 			shape = "2x1"
@@ -226,5 +226,42 @@ func TestWaveOrderAndOwnerCapacity(t *testing.T) {
 				t.Fatalf("parallel leads take %d waves", p.Waves)
 			}
 		}
+	}
+}
+
+func TestLeadDependenciesAndSharedBudget(t *testing.T) {
+	req := Request{Shape: "2x1", Workflow: "fix,fix", MaxDelegates: 6}
+	p, err := Build(req, leadConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range p.Nodes {
+		if n.After != "" && !strings.HasPrefix(n.Condition, n.After+" ") {
+			t.Fatalf("condition references a different lead: %+v", n)
+		}
+	}
+	req.MaxDelegates--
+	if _, err := Build(req, leadConfig()); err == nil {
+		t.Fatal("two teams exceeded the shared preview budget")
+	}
+	if _, err := Build(Request{Shape: "999999999x1", Workflow: "review,fix"}, leadConfig()); err == nil {
+		t.Fatal("invalid lead count accepted")
+	}
+}
+
+func TestReadOnlyPreviewDoesNotRequireARepository(t *testing.T) {
+	p, err := Build(Request{Shape: ".x2", Workflow: "build", ReadOnly: true}, leadConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Preflight(p, Facts{}, Estimates{}); len(got) != 0 {
+		t.Errorf("read-only warnings: %+v", got)
+	}
+}
+
+func TestRecommendationMatchesExplicitLeadCount(t *testing.T) {
+	r := (Request{Task: "Review, fix and integrate", Workflow: "review,fix+integrate"}).Recommend(Project{Git: true})
+	if _, err := Build(Request{Shape: r.Shape, Workflow: r.Workflow}, leadConfig()); err != nil {
+		t.Fatal(err)
 	}
 }

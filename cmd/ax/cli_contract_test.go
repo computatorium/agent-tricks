@@ -476,59 +476,6 @@ func TestProjectExamplesLocksAndParentManifest(t *testing.T) {
 	}
 }
 
-func TestResearchTeamRetainsExactResearchers(t *testing.T) {
-	call := testCLI(t)
-	for _, phases := range []string{"review", "review,integrate"} {
-		commandOutput(t, call, "config", "set", "phases", phases, "--workflow", "research")
-		commandOutput(t, call, "config", "set", "agents", "1", "--workflow", "research")
-		cfg, err := settings.LoadFor(".", "", "", "codex")
-		if err != nil {
-			t.Fatal(err)
-		}
-		a := app{dir: ".", cfg: cfg, out: io.Discard, log: io.Discard}
-		for _, count := range []int{2, 3} {
-			team, err := a.researchRunner(count, "question", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, _, err := team.preparePlan("run")
-			if err != nil || p.Root.Role != "orchestrator" || p.Headcount != count || len(p.Nodes) != count {
-				t.Fatalf("configured phases %q with %d researchers: %+v (%v)", phases, count, p, err)
-			}
-			for _, n := range p.Nodes {
-				if n.Role != "researcher" || !n.Fresh || n.Owner != p.Root.ID {
-					t.Fatalf("unexpected team assignment %+v", n)
-				}
-			}
-		}
-	}
-}
-
-func TestResearchExecutionHonorsFeatureGates(t *testing.T) {
-	call := testCLI(t)
-	for _, tc := range []struct {
-		disable string
-		search  bool
-		read    bool
-	}{
-		{"research.read", true, false},
-		{"research.search", false, true},
-		{"research", false, false},
-	} {
-		commandOutput(t, call, "disable", tc.disable, "--workflow", "research")
-		cfg, err := settings.LoadFor(".", "", "research", "codex")
-		if err != nil {
-			t.Fatal(err)
-		}
-		a := app{dir: ".", cfg: cfg}
-		opts := a.executionOptions(core.Plan{ResearchID: "fixture"}, "codex", cfg)
-		if opts.ResearchBroker == nil || opts.ResearchBroker.SearchEnabled != tc.search || opts.ResearchBroker.ReadEnabled != tc.read {
-			t.Fatalf("feature %s produced incorrect broker options: %+v", tc.disable, opts.ResearchBroker)
-		}
-		commandOutput(t, call, "enable", tc.disable, "--workflow", "research")
-	}
-}
-
 func TestReadOnlyCostCapExcludesPatchDependentSessions(t *testing.T) {
 	call := testCLI(t)
 	out := commandOutput(t, call, "run", "_", "build", "--dry-run", "--read-only", "--host", "codex",

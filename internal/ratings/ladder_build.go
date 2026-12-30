@@ -108,6 +108,9 @@ func (b *ladderBuilder) exactScores(p Price, id string) []Score {
 }
 
 func (b *ladderBuilder) row(p Price, model catalog.Model, inventory string) ladderEntry {
+	if len(p.ReasoningEfforts) > 0 && model.ID == "" {
+		model = modelFromPrice(p)
+	}
 	row := ladderEntry{Price: p, CatalogFamily: model.Family, Inventory: inventory,
 		EffortParameter: model.EffortParameter, Efforts: model.Efforts}
 	fillCatalogDetails(&row, p, model)

@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"time"
 
+	"agenttricks/internal/login"
 	"agenttricks/internal/settings"
 	"agenttricks/internal/usage"
 )
@@ -51,10 +52,7 @@ type Config struct {
 
 // Logins is the account registry as usage reads it.
 type Logins interface {
-	// UsageDirs lists, by harness, the account directories to read.
-	UsageDirs() (map[string][]string, error)
-	// Nicknames names each of those directories.
-	Nicknames() (map[string]string, error)
+	UsageAccounts() ([]login.Account, error)
 }
 
 // userOnly are the settings whose values choose which environment variables

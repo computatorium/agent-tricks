@@ -76,14 +76,14 @@ func toEvent(file *fileRec, path string, r record) usage.Event {
 
 // limits collects Codex limit records and Claude limit rejections. Every
 // session that runs into a limit logs it, so a window is reported once, at the
-// first rejection. The caller holds s.mu.
+// first rejection per login directory. The caller holds s.mu.
 func (s *Store) limits() ([]usage.LimitSample, []usage.LimitHit) {
 	var samples []usage.LimitSample
-	type ownedHit struct {
-		limitHit
-		owner string
+	type rejection struct {
+		harness, root, kind string
+		resets              int64
 	}
-	first := map[[2]any]ownedHit{}
+	first := make(map[rejection]int64)
 	providers := map[string]string{}
 	for _, a := range s.all {
 		providers[a.ID] = a.Provider
@@ -100,26 +100,27 @@ func (s *Store) limits() ([]usage.LimitSample, []usage.LimitHit) {
 			})
 		}
 		for _, h := range state.Hits {
-			key := [2]any{h.Kind, h.Resets}
-			if old, ok := first[key]; !ok || h.Time < old.Time {
-				first[key] = ownedHit{h, owner}
+			key := rejection{file.Harness, file.Root, h.Kind, h.Resets}
+			if old, ok := first[key]; !ok || h.Time < old {
+				first[key] = h.Time
 			}
 		}
 	}
 	slices.SortStableFunc(samples, func(a, b usage.LimitSample) int { return a.Time.Compare(b.Time) })
 	hits := make([]usage.LimitHit, 0, len(first))
-	for _, h := range first {
+	for k, at := range first {
 		minutes := usage.WeekMinutes
-		if h.Kind == "five_hour" {
+		if k.kind == "five_hour" {
 			minutes = usage.SessionMinutes
 		}
 		hits = append(hits, usage.LimitHit{
-			Time: time.UnixMilli(h.Time), Provider: h.owner, Kind: h.Kind, Minutes: minutes,
-			Resets: time.UnixMilli(h.Resets),
+			Time: time.UnixMilli(at), Provider: providers[k.harness], Kind: k.kind, Minutes: minutes,
+			Harness: k.harness, Root: k.root, Resets: time.UnixMilli(k.resets),
 		})
 	}
 	slices.SortFunc(hits, func(a, b usage.LimitHit) int {
-		return cmp.Or(a.Time.Compare(b.Time), cmp.Compare(a.Kind, b.Kind), a.Resets.Compare(b.Resets))
+		return cmp.Or(a.Time.Compare(b.Time), cmp.Compare(a.Kind, b.Kind), a.Resets.Compare(b.Resets),
+			cmp.Compare(a.Harness, b.Harness), cmp.Compare(a.Root, b.Root))
 	})
 	return samples, hits
 }

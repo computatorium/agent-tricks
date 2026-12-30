@@ -68,7 +68,7 @@ func TestStateRemovesWhatAxMadeAndNothingElse(t *testing.T) {
 	project := strings.Repeat("ab", dirs.ProjectNameLength/2)
 	made := []string{
 		plant(t, filepath.Join(state, project, "state.json")),
-		plant(t, filepath.Join(cache, dirs.Research, "index.json")),
+		plant(t, filepath.Join(cache, "research", "index.json")),
 		plant(t, filepath.Join(cache, dirs.Evidence, "prices.json")),
 		plant(t, filepath.Join(cache, "0123abcd.json")),
 		plant(t, filepath.Join(cache, "0123abcd.json.lock")),
@@ -200,7 +200,7 @@ func TestRootDirectoriesAreTreatedAlike(t *testing.T) {
 				roots[variable] = dir
 			}
 			plant(t, filepath.Join(roots[dirs.ConfigVariable], dirs.SettingsFile))
-			plant(t, filepath.Join(roots[dirs.CacheVariable], dirs.Research, "index.json"))
+			plant(t, filepath.Join(roots[dirs.CacheVariable], "research", "index.json"))
 			plant(t, filepath.Join(roots[dirs.StateVariable], dirs.Hook, "session"))
 			if err := State(context.Background(), Options{AwakeOff: func(context.Context) error { return nil }}); err != nil {
 				t.Fatal(err)

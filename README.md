@@ -3,7 +3,7 @@
   Agent Tricks
 </h1>
 
-`ax` plans coding-agent teams, searches public sources, and tracks model usage and cost across harnesses in your terminal or browser.
+`ax` plans coding-agent teams and tracks model usage and cost across harnesses in your terminal or browser.
 
 Try it using Go 1.26.2 or later.
 

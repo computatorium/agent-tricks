@@ -56,6 +56,44 @@ func ResolveLayout(raw string, s usage.Snapshot, work activity.Overview, logins 
 	return result
 }
 
+// webLayout keeps the default Usage summary focused on usage. Live work
+// and quota windows have their own tabs. Explicit layouts stay shared.
+func webLayout(raw string, s usage.Snapshot, work activity.Overview, logins []login.HarnessStatus) Layout {
+	if raw != "" {
+		return ResolveLayout(raw, s, work, logins)
+	}
+	entries := DefaultLayout()
+	focus := []WidgetID{layout.Spend, layout.Usage, layout.Trend, layout.Providers, layout.Models, layout.Budgets}
+	for i, item := range entries {
+		switch item.ID {
+		case layout.Spend, layout.Usage:
+			entries[i].Hidden = s.Stats.Total.Requests == 0 && s.Spend == (usage.Spend{})
+		case layout.Trend:
+			entries[i].Size = WidgetWide
+			entries[i].Hidden = s.Stats.Total.Cost == 0 || len(s.Stats.Series) == 0
+		case layout.Providers:
+			entries[i].Hidden = len(s.Stats.Providers) == 0
+		case layout.Models:
+			entries[i].Hidden = len(s.Stats.Models) == 0
+		case layout.Budgets:
+			entries[i].Size = WidgetWide
+			entries[i].Hidden = len(s.Budgets) == 0
+		default:
+			entries[i].Hidden = true
+		}
+	}
+	slices.SortStableFunc(entries, func(a, b WidgetPlacement) int {
+		rank := func(id WidgetID) int {
+			if i := slices.Index(focus, id); i >= 0 {
+				return i
+			}
+			return len(focus)
+		}
+		return rank(a.ID) - rank(b.ID)
+	})
+	return entries
+}
+
 func adaptiveWidgetIDs(s usage.Snapshot, work activity.Overview, logins []login.HarnessStatus) map[WidgetID]bool {
 	stats := s.Stats
 	shown := map[WidgetID]bool{

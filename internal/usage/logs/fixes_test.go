@@ -140,3 +140,24 @@ func TestEventsCacheIsNamedForWhatItIs(t *testing.T) {
 		t.Errorf("name %q", usage.EventsCacheName)
 	}
 }
+
+func TestSimultaneousRejectionsAreCountedPerLoginDirectory(t *testing.T) {
+	e := newEnv(t)
+	hit := obj{"type": "assistant", "timestamp": "2026-01-02T03:10:00Z", "apiError": "usage_limit_reached",
+		"message":        obj{"model": "claude-x", "usage": obj{"output_tokens": 1}},
+		"apiErrorParams": obj{"rate_limit_info": obj{"rateLimitType": "five_hour", "resetsAt": 1_800_000_000}}}
+	e.appendJSONL(t, ".claude/projects/a/first.jsonl", hit)
+	e.appendJSONL(t, ".claude/projects/b/second.jsonl", hit)
+	e.appendJSONL(t, "work/projects/b/second.jsonl", hit)
+	opts := e.options(false)
+	opts.ExtraDirs = map[string][]string{"claude": {e.path("work")}}
+	s, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan(t, s)
+	hits := s.LimitHits()
+	if len(hits) != 2 || hits[0].Root == hits[1].Root || hits[0].Harness != "claude" {
+		t.Fatalf("got %+v", hits)
+	}
+}

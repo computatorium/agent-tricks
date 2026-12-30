@@ -1,0 +1,20 @@
+{
+  "session_tokens": {
+    "orchestrator": {"input": 120000, "output": 15000},
+    "coordinator":  {"input": 100000, "output": 12000},
+    "builder":      {"input": 250000, "output": 40000},
+    "fixer":        {"input": 150000, "output": 25000},
+    "integrator":   {"input": 200000, "output": 25000},
+    "reviewer":     {"input": 150000, "output": 15000}
+  },
+  "fallback_tokens": {"input": 150000, "output": 20000},
+  "tokens_per_second": {"input": 4000, "output": 50},
+  "output_percent": {
+    "minimal": 60,
+    "low": 70,
+    "medium": 100,
+    "high": 150,
+    "xhigh": 220,
+    "max": 260
+  }
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"agenttricks/internal/failure"
+	"agenttricks/internal/provider"
 )
 
 func Models() []Model {
@@ -76,6 +77,9 @@ type Selection struct {
 }
 
 func Resolve(role string, o Options) (Selection, error) {
+	if err := catalogData().err; err != nil {
+		return Selection{}, err
+	}
 	index := roleIndex(role)
 	if index < 0 {
 		return Selection{}, failure.UnknownValue("role", role, roles[:])
@@ -106,7 +110,7 @@ func Resolve(role string, o Options) (Selection, error) {
 		return Selection{}, failure.New(fmt.Sprintf("cannot use model %q", m.ID), "the catalog treats it as a preview").WithHint("ax config set preview true, or select a different model")
 	}
 	selection := newSelection(requested, m)
-	defaultEffort := roleEffort[index]
+	defaultEffort := catalogData().RoleEfforts[roles[index]]
 	if roleDefault.Effort != "" {
 		defaultEffort = roleDefault.Effort
 	}
@@ -161,6 +165,7 @@ func newSelection(requested string, m Model) Selection {
 }
 
 func inventoryModels(extra []Model) []Model {
+	seed := catalogData().models
 	models := make([]Model, 0, 2*len(seed)+len(extra))
 	for _, original := range seed {
 		m := original
@@ -262,31 +267,9 @@ func roleIndex(role string) int {
 	return -1
 }
 
-func providerID(name string) string {
-	name = strings.ToLower(strings.TrimSpace(name))
-	switch name {
-	case "alibaba cloud", "alibaba-cloud", "qwen":
-		return "alibaba"
-	case "x.ai", "x-ai":
-		return "xai"
-	case "z.ai", "z-ai":
-		return "zai"
-	case "moonshotai", "kimi":
-		return "moonshot"
-	case "mistralai":
-		return "mistral"
-	}
-	return name
-}
+func providerID(name string) string { return provider.Canonical(name) }
 
-func getProvider(id string) *provider {
-	for i := range providers {
-		if providers[i].id == id {
-			return &providers[i]
-		}
-	}
-	return nil
-}
+func getProvider(id string) *providerSpec { return catalogData().byID[id] }
 
 func configured(routes map[string]string, route string) bool {
 	for key, binding := range routes {

@@ -110,7 +110,7 @@ func TestDirectFixersAreRequiredAndReceiveNamedReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := 2
-	plan, err := assign(shape, "fix", []string{"fix"}, 1, 3, "each", &target)
+	plan, err := (teamOptions{phases: []string{"fix"}, repairs: 1, parallel: 3, mode: "each", target: &target, limit: maxDelegatedSessions}).assign(shape, "fix")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestEachTotalAndExactHeadcounts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		topo, err := assign(s, "orchestration", nil, 0, 4, tt.mode, tt.headcount)
+		topo, err := (teamOptions{parallel: 4, mode: tt.mode, target: tt.headcount, limit: maxDelegatedSessions}).assign(s, "orchestration")
 		if tt.want < 0 {
 			if err == nil {
 				t.Errorf("%s/%s accepted invalid headcount", tt.shape, tt.mode)

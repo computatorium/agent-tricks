@@ -136,7 +136,7 @@ func (p *pane) work(value string) {
 		p.text("state", state)
 	}
 	if n := p.subagents(harness, id); n > 0 {
-		p.text("subagents", report.Count(n)+" running")
+		p.text("subagents", report.Count(n)+" finished")
 	}
 	if !row.Seen.IsZero() {
 		p.text("last report", report.Span(p.snap.Now.Sub(row.Seen))+" ago")

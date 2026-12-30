@@ -14,9 +14,9 @@ func TestPromptCustomizationReachesExportsAndWorkerBriefs(t *testing.T) {
 	project := t.TempDir()
 	call := func(command string, args ...string) string {
 		t.Helper()
-		var out bytes.Buffer
+		var out, diagnostics bytes.Buffer
 		argv := append([]string{command, "--project", project, "--host", "pi"}, args...)
-		if err := runCLI(t.Context(), argv, &out, &out); err != nil {
+		if err := runCLI(t.Context(), argv, &out, &diagnostics); err != nil {
 			t.Fatalf("%v: %v", argv, err)
 		}
 		return out.String()

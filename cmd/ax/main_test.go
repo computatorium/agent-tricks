@@ -16,12 +16,12 @@ func TestPlanAbbreviationPreservesArguments(t *testing.T) {
 	dir := t.TempDir()
 	isolate(t)
 	args := []string{"alias", "rr", "plan", ".x2", "review", "--mode", "adversarial", "--project", dir}
-	var output bytes.Buffer
-	if err := runCLI(t.Context(), args, &output, &output); err != nil {
+	var output, diagnostics bytes.Buffer
+	if err := runCLI(t.Context(), args, &output, &diagnostics); err != nil {
 		t.Fatal(err)
 	}
 	task := "file $HOME; keep --json\nand spaces"
-	if err := runCLI(t.Context(), []string{"rr", "--project", dir, "--json", "--", task}, &output, &output); err != nil {
+	if err := runCLI(t.Context(), []string{"rr", "--project", dir, "--json", "--", task}, &output, &diagnostics); err != nil {
 		t.Fatal(err)
 	}
 	var plan core.Plan
@@ -163,7 +163,7 @@ func TestPathsReportsEveryDirectoryAxKeeps(t *testing.T) {
 			t.Errorf("%s = %q, want %q", feature, got[feature], want)
 		}
 	}
-	for feature, area := range map[string]string{"cache.research": dirs.Research, "cache.evidence": dirs.Evidence, "cache.usage": dirs.Usage} {
+	for feature, area := range map[string]string{"cache.evidence": dirs.Evidence, "cache.usage": dirs.Usage} {
 		if want, _ := dirs.CacheOf(area); got[feature] != want || want == "" {
 			t.Errorf("%s = %q, want %q", feature, got[feature], want)
 		}

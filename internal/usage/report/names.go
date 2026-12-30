@@ -1,8 +1,8 @@
 package report
 
 import (
+	"agenttricks/internal/provider"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 // fallbackColors colour providers the registry does not know, picked from the

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"agenttricks/internal/provider"
 	"agenttricks/internal/ui"
 	"agenttricks/internal/usage"
-	"agenttricks/internal/usage/provider"
 )
 
 const (

@@ -34,22 +34,32 @@ func TestCacheNeverHidesNewerOrWiderBuiltInData(t *testing.T) {
 	if got, _ := ReadPrices(""); len(got) != len(builtin) {
 		t.Fatalf("a one-row cache hid built-in data: %d rows", len(got))
 	}
-	// A full copy that is not newer: ignored.
-	old := make([]Price, len(builtin))
-	copy(old, builtin)
-	raw, _ := json.Marshal(old)
-	writeCache(t, "prices.json", string(raw))
-	if got, _ := ReadPrices(""); len(got) != len(builtin) {
-		t.Fatalf("an older cache replaced built-in data: %d rows", len(got))
-	}
-	// A full copy that is newer and a superset: used.
-	newer := make([]Price, len(old))
-	copy(newer, old)
-	newer[0].Date = "2099-01-01"
-	raw, _ = json.Marshal(newer)
-	writeCache(t, "prices.json", string(raw))
-	if got, _ := ReadPrices(""); len(got) != len(newer) {
-		t.Fatalf("a newer covering cache was not used: %d rows", len(got))
+	for _, tc := range []struct {
+		name, date string
+		want       bool
+	}{
+		{"outdated", "2000-01-01", false},
+		{"same day correction", "", true},
+		{"newer", "2099-01-01", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := append([]Price(nil), builtin...)
+			for i := range candidate {
+				if tc.date != "" {
+					candidate[i].Date = tc.date
+				}
+			}
+			candidate[0].Name = "Corrected name"
+			raw, err := json.Marshal(candidate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeCache(t, "prices.json", string(raw))
+			got, err := ReadPrices("")
+			if err != nil || len(got) != len(builtin) || (got[0].Name == candidate[0].Name) != tc.want {
+				t.Fatalf("accepted %s = %v, %v", tc.name, !tc.want, err)
+			}
+		})
 	}
 }
 

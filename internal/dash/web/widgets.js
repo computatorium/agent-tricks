@@ -5,12 +5,16 @@ import {button, element} from "./dom.js";
 import {updateTips} from "./tips.js";
 
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
-const money = new Intl.NumberFormat(undefined, {style: "currency", currency: "USD", maximumFractionDigits: 2});
+const currency = digits => new Intl.NumberFormat(undefined, {
+  style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits,
+});
+const dollars = currency(0), cents = currency(2), mills = currency(3);
 
 export function format(value, unit) {
   if (value == null || !Number.isFinite(value)) return "—";
   if (unit === "usd" || unit === "usd/hour") {
-    const amount = value > 0 && value < 0.01 ? "<" + money.format(0.01) : money.format(value);
+    const precision = value >= 1000 ? dollars : value >= 0.995 || value === 0 ? cents : mills;
+    const amount = value > 0 && value < 0.01 ? "<" + cents.format(0.01) : precision.format(value);
     return amount + (unit === "usd/hour" ? "/h" : "");
   }
   const suffix = {percent: "%", "tokens/min": "/min", count: "", tokens: ""};
@@ -105,7 +109,7 @@ function rowList(rows, spec, goScreen) {
     }
     if (row.detail) text.append(element("small", "row-detail", row.detail));
     if (row.unit === "percent" && row.value >= 0 && row.value <= 100) text.append(shareMeter(row, 100, "percent"));
-    else if (peak > 0) text.append(shareMeter(row, peak, "relative to highest shown value"));
+    else if (peak > 0 && row.unit) text.append(shareMeter(row, peak, "relative to highest shown value"));
     li.append(text);
     if (row.unit) li.append(element("span", "row-value", format(row.value, row.unit)));
     if (total > 0) li.append(shareMeter(row, total, "share of token breakdown"));
@@ -121,7 +125,8 @@ export function widgetBody(item, goScreen) {
   if (data.series?.length) body.append(chart(data, placement.size, spec.id, format));
   if (data.rows?.length) {
     const rows = rowList(data.rows, spec, goScreen);
-    const shown = spec.id === "usage" ? 4 : ({compact: 2, standard: 4, wide: 6}[placement.size] ?? data.rows.length);
+    const shown = spec.id === "usage" ? 4 : data.rows[0]?.quota ? 2 :
+      ({compact: 2, standard: 4, wide: 6}[placement.size] ?? data.rows.length);
     if (data.rows.length > shown) {
       const more = element("details", "more-rows");
       more.dataset.disclosure = "rows";
@@ -144,6 +149,9 @@ export function widget(item, goScreen) {
   const title = element("header", "widget-header");
   const heading = element("h2", "", item.spec.title);
   heading.prepend(icon(item.spec.id));
+  if (["providers", "models", "projects", "trend"].includes(item.spec.id)) {
+    heading.append(element("span", "hint", "· API value"));
+  }
   title.append(heading);
   const destination = screens[item.spec.id];
   if (destination && goScreen) {
@@ -190,7 +198,8 @@ export function overview(view, hideTip, goScreen, previous) {
     old.delete(id);
   });
   old.forEach(card => card.remove());
-  if (!grid.children.length) grid.append(element("p", "empty", "Use Edit layout to show widgets."));
+  if (!grid.children.length) grid.append(element("p", "empty", view.adaptive ?
+    "No usage matches this period and filter." : "Use Edit layout to show widgets."));
   if (!grid.parentNode) result.append(grid);
   updateTips(result, view.tips || [], hideTip, goScreen);
   return result;

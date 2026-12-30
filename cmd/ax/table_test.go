@@ -40,7 +40,7 @@ func TestTableRowsAreComplete(t *testing.T) {
 
 func TestHelpListsEveryCommandByCategory(t *testing.T) {
 	call := testCLI(t)
-	text := commandOutput(t, call, "help")
+	text := commandOutput(t, call, "help", "commands")
 	last := -1
 	for _, group := range categories {
 		at := strings.Index(text, "\n"+string(group)+"\n")
@@ -50,7 +50,7 @@ func TestHelpListsEveryCommandByCategory(t *testing.T) {
 		last = at
 	}
 	for _, c := range allCommands() {
-		if !strings.Contains(text, "\n"+c.name+" ") || !strings.Contains(text, c.summary) {
+		if !strings.Contains(text, "\nax "+c.name+" ") && !strings.Contains(text, "\nax "+c.name+"\n") || !strings.Contains(squeeze(text), squeeze(c.summary)) {
 			t.Errorf("help omits %s", c.name)
 		}
 	}
@@ -81,7 +81,7 @@ func TestFeaturesListTableCommands(t *testing.T) {
 	if err := json.Unmarshal([]byte(commandOutput(t, call, "features", "--json")), &features); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"plan", "usage", "awake", "notify", "reset", "hook", "dash", "harness.remove", "skill.remove", "history.context", "research.sources", "models.matrix"} {
+	for _, name := range []string{"plan", "usage", "awake", "notify", "reset", "hook", "dash", "harness.remove", "skill.remove", "history.context", "models.matrix"} {
 		if _, ok := features[name]; !ok {
 			t.Errorf("features omits %s", name)
 		}
@@ -100,9 +100,9 @@ func TestUnknownNamesSuggestTheNearest(t *testing.T) {
 		want string
 	}{
 		{[]string{"pln", "--", "task"}, "hint: ax plan is the nearest name"},
-		{[]string{"reserch", "topic"}, "hint: ax research is the nearest name"},
+		{[]string{"doctr", "topic"}, "hint: ax doctor is the nearest name"},
 		{[]string{"plan", "--mdoe", "x"}, "hint: --mode is the nearest option"},
-		{[]string{"disable", "reserch"}, "hint: research is the nearest"},
+		{[]string{"disable", "doctr"}, "hint: doctor is the nearest"},
 		{[]string{"zzzzzz"}, "hint: ax help"},
 	} {
 		if _, err := call(c.args...); err == nil || !strings.Contains(said(err), c.want) {
@@ -113,12 +113,12 @@ func TestUnknownNamesSuggestTheNearest(t *testing.T) {
 
 func TestDisableRejectsNamesThatSwitchNothing(t *testing.T) {
 	call := testCLI(t)
-	for _, name := range []string{"reserch", "config", "enable", "uninstall", "models.nothing"} {
+	for _, name := range []string{"doctr", "config", "enable", "uninstall", "models.nothing"} {
 		if _, err := call("disable", name); err == nil {
 			t.Errorf("disable %s was accepted", name)
 		}
 	}
-	for _, name := range []string{"research", "models.matrix", "harness.codex.native", "workflow.one-shot", "role.builder", "usage"} {
+	for _, name := range []string{"plan", "models.matrix", "harness.codex.native", "workflow.one-shot", "role.builder", "usage"} {
 		if _, err := call("disable", name); err != nil {
 			t.Errorf("disable %s: %v", name, err)
 		}
@@ -300,12 +300,7 @@ func TestFormatsAreEnums(t *testing.T) {
 	if out := commandOutput(t, call, "models", "matrix", "--format", " Markdown "); !strings.Contains(out, "|") {
 		t.Errorf("markdown matrix: %s", out)
 	}
-	if _, err := call("research", "list", "--format", "docx"); err == nil || !strings.Contains(said(err), "markdown, md, latex, tex, json") {
-		t.Errorf("unknown research format: %v", err)
-	}
-	if out := commandOutput(t, call, "research", "list", "--format", "JSON"); !json.Valid([]byte(out)) {
-		t.Errorf("uppercase JSON format: %s", out)
-	}
+
 }
 
 func TestHookRunSwallowsSetupErrors(t *testing.T) {

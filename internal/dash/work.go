@@ -10,10 +10,7 @@ import (
 	"agenttricks/internal/usage/report"
 )
 
-const (
-	bodyIndent    = 2
-	briefQuestion = 60
-)
+const bodyIndent = 2
 
 // Columns that go first when a table does not fit, least useful first.
 var (
@@ -22,8 +19,8 @@ var (
 )
 
 // workLines is the agents screen: what is working or waiting now, the
-// sessions and ax runs behind it, what keeps the machine awake and the newest
-// research briefs. Empty sections can offer the command that fills them. The row
+// sessions and ax runs behind it, and what keeps the machine awake.
+// Empty sections can offer the command that fills them. The row
 // at index sel, counting the sessions and then the runs, is marked; anchors
 // are the lines of the rows, in that order.
 func workLines(theme tui.Theme, s usage.Snapshot, w activity.Overview, width, sel int) (lines []line, anchors []int) {
@@ -42,8 +39,6 @@ func workLines(theme tui.Theme, s usage.Snapshot, w activity.Overview, width, se
 	lines = append(lines, runSection(theme, w, s, width, sel-len(rows))...)
 	lines = append(lines, sectionHead(theme, "Keep-awake", true)...)
 	lines = append(lines, awakeLines(theme, w, s, width)...)
-	lines = append(lines, sectionHead(theme, "Research", true)...)
-	lines = append(lines, briefLines(theme, w, width)...)
 	return lines, anchors
 }
 
@@ -147,18 +142,6 @@ func awakeLines(theme tui.Theme, w activity.Overview, s usage.Snapshot, width in
 		out = append(out, proseLines(theme, report.P(report.ToneDim, "for "+owner.Name+" since "+report.Span(s.Now.Sub(owner.Since))+" ago"), width)...)
 	}
 	return out
-}
-
-func briefLines(theme tui.Theme, w activity.Overview, width int) []line {
-	if len(w.Briefs) == 0 {
-		return hintLine(theme, "no saved research", "ax research QUESTION", width)
-	}
-	t := report.Table{Columns: []report.Column{{Title: "project"}, {Title: "brief"}, {Title: "question"}}}
-	for _, b := range w.Briefs {
-		question := tui.Truncate(report.Clean(b.Question), briefQuestion, theme.Glyph(tui.GlyphEllipsis))
-		t.Rows = append(t.Rows, []report.Parts{report.P(report.ToneNormal, report.ProjectName(b.Project)), report.P(report.ToneStrong, b.ID), report.P(report.ToneNormal, question)})
-	}
-	return tableLines(theme, fitTable(t, []string{"question", "project"}, width), bodyIndent)
 }
 
 // workSummary is the agents screen in one dense line for the overview: the
